@@ -103,13 +103,13 @@ function history(db,ui) {
   }).join('')||'<p class="empty">勾选曲目后，这里会显示次数和时长。</p>'}</section></div></div>`
 }
 function mine(db,extra){
-  const {release,build,offline}=document.documentElement.dataset
+  const {release,build}=document.documentElement.dataset
   return `<div class="layout"><div><div class="subhead"><h2>项目与曲目</h2>${plus('add','添加项目')}</div>
   ${[false,true].map(arch=>{
     const items=db.items.filter(x=>x.archived===arch)
     return `${arch&&items.length?'<h2>已归档</h2>':''}<section class="card">${items.map(x=>`<div class="song between"><div><b>${esc(x.name)}</b><small>${name(db,x.category)}</small></div><div class="tools">${x.category==='piece'&&db.items.filter(i=>i.category==='piece').length>1?btn('merge','合并','link',x.id):''}${btn('rename','改名','link',x.id)}${btn('archive',arch?'恢复':'归档','muted',x.id)}</div></div>`).join('')||(!arch?'<p class="empty">添加常练曲目或自定义项目，每次练琴都能直接选。</p>':'')}</section>`
   }).join('')}</div><div>${extra}</div></div>
-  <footer class="version">${offline?'离线 · ':''}${release} · ${build.slice(0,6)}</footer>`
+  <footer class="version">${navigator.onLine?'':'离线 · '}${release} · ${build.slice(0,6)}</footer>`
 }
 export function view(db,ui,extra=''){
   if(db.draft?.state==='review')return review(db,ui)

@@ -15,39 +15,30 @@ async function currentWorker(){
   channel.port1.close()
   return result
 }
-async function check(){
-  if(local==='dev')return true
+// Only the desktop "open latest" shortcut waits for a verified build.
+// The regular home-screen launch never blocks on a remote version check.
+async function openLatest(){
+  target.textContent='正在检查最新版…'
   let latest
-  try{
-    const res=await fetch('./build.txt',{cache:'no-store',signal:AbortSignal.timeout(3500)})
-    if(!res.ok)throw Error()
-    latest=(await res.text()).trim()
-    if(!/^[0-9a-f]{16}$/.test(latest))throw Error()
-  }catch{
-    if(entry)throw Error('无法核对本机版本，请重新双击启动入口。')
-    document.documentElement.dataset.offline='true'
-    return true
-  }
-  if(entry||local!==latest||sw?.controller&&await currentWorker()!==latest){
+  const res=await fetch('./build.txt',{cache:'no-store',signal:AbortSignal.timeout(3500)})
+  if(!res.ok)throw Error('无法读取版本')
+  latest=(await res.text()).trim()
+  if(!/^[0-9a-f]{16}$/.test(latest))throw Error('无效版本')
+  if(sw){
     target.textContent='正在更新练琴记录…'
-    if(sw){
-      const registration=await sw.register('./sw.js',{updateViaCache:'none'})
-      if(await currentWorker()!==latest)await registration.update()
-      const end=performance.now()+10000
-      while(await currentWorker()!==latest){
-        if(performance.now()>end)throw Error('新版暂未就绪，请重新打开。')
-        await sleep(80)
-      }
-    }
-    if(entry||local!==latest){
-      location.replace('./')
-      return false
+    const registration=await sw.register('./sw.js',{updateViaCache:'none'})
+    if(await currentWorker()!==latest)await registration.update()
+    const end=performance.now()+10000
+    while(await currentWorker()!==latest){
+      if(performance.now()>end)throw Error('新版暂未就绪，请重新打开。')
+      await sleep(80)
     }
   }
-  return true
+  location.replace('./')
 }
 try{
-  if(await check())await import('./app.js')
+  if(entry&&local!=='dev')await openLatest()
+  else await import('./app.js')
 }catch(error){
   console.error(error)
   target.innerHTML='暂时无法打开最新版，请检查网络连接后重试。 <a href="./open.html">重试</a>'

@@ -10,16 +10,29 @@ function setOffline(status){
   const el=document.querySelector('#offline')
   if(el)el.textContent=status
 }
-if('serviceWorker' in navigator){
-  navigator.serviceWorker.register('./sw.js').then(async registration=>{
+// A new worker installs the whole bundle for the next navigation. Never
+// reload this page behind the user's back, especially while timing or typing.
+async function refreshCache(){
+  const sw=navigator.serviceWorker
+  if(!sw)return setOffline('当前环境不支持离线使用')
+  if(sw.controller)setOffline('离线已就绪')
+  try{
+    const registration=await sw.register('./sw.js',{updateViaCache:'none'})
+    if(registration.active){
+      setOffline('离线已就绪')
+      if(navigator.onLine&&!registration.installing)await registration.update()
+      return
+    }
     const worker=registration.installing
     if(worker)worker.addEventListener('statechange',()=>{
       if(worker.state==='redundant'&&!registration.active)setOffline('缓存失败，请联网刷新')
     })
-    await navigator.serviceWorker.ready
+    await sw.ready
     setOffline('离线已就绪')
-  }).catch(()=>setOffline('离线未就绪，请联网刷新'))
-}else setOffline('当前环境不支持离线使用')
+  }catch{
+    if(!sw.controller)setOffline('离线未就绪，请联网刷新')
+  }
+}
 const app=document.querySelector('#app')
 const dialog=document.body.appendChild(document.createElement('dialog'))
 const ui={page:'practice',picked:new Set(),added:new Set(),fold:new Set(),date:day()}
@@ -267,6 +280,8 @@ try {
   db=await open()
   app.removeAttribute('aria-busy')
   render()
+  void refreshCache()
+  window.addEventListener('online',refreshCache)
   setInterval(tick,250)
   document.addEventListener('visibilitychange',()=>{if(!document.hidden)tick()})
 } catch(e) {app.textContent='无法读取本机数据，请允许浏览器使用本地存储后刷新。';console.error(e)}

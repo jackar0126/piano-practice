@@ -1,11 +1,12 @@
 const prefix='practice:'+self.registration.scope+':'
-const version=prefix+'beeed699541f6859'
+const version=prefix+'8784514addc0a0bf'
 const assets=['./','index.html','style.css','boot.js','app.js','model.js','library.js','picker.js','storage.js','icons.js','view.js','transfer.js','brand.svg','meadow.svg','manifest.webmanifest','piano-192.png','piano-512.png','piano-maskable.png']
 self.addEventListener('message',event=>{
   if(event.data==='build')event.ports[0]?.postMessage(version.slice(prefix.length))
 })
 self.addEventListener('install',event=>{
-  event.waitUntil(caches.open(version).then(cache=>cache.addAll(assets)).then(()=>self.skipWaiting()))
+  const files=assets.map(path=>new Request(new URL(path,self.registration.scope),{cache:'reload'}))
+  event.waitUntil(caches.open(version).then(cache=>cache.addAll(files)).then(()=>self.skipWaiting()))
 })
 self.addEventListener('activate',event=>{
   event.waitUntil((async()=>{
