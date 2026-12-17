@@ -1,5 +1,5 @@
 const prefix='practice:'+self.registration.scope+':'
-const version=prefix+'8784514addc0a0bf'
+const version=prefix+'14bff346ffd13b5a'
 const assets=['./','index.html','style.css','boot.js','app.js','model.js','library.js','picker.js','storage.js','icons.js','view.js','transfer.js','brand.svg','meadow.svg','manifest.webmanifest','piano-192.png','piano-512.png','piano-maskable.png']
 self.addEventListener('message',event=>{
   if(event.data==='build')event.ports[0]?.postMessage(version.slice(prefix.length))

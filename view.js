@@ -8,6 +8,7 @@ export const nameOf=(db,id)=>[...db.categories,...db.items].find(x=>x.id===id)?.
 const name=(db,id)=>esc(nameOf(db,id))
 const tile=id=>`<span class="tile ${id}">${i(pict[id]||'Music')}</span>`
 const plus=(a,text,id='')=>btn(a,i('Plus')+text,'link',id)
+const clipped=text=>`<span class="clip" title="${esc(text)}"><span>${esc(text)}</span></span>`
 function list(db,ui) {
   const d=db.draft, review=d?.state==='review', t=d&&elapsed(d,Date.now())
   const songs=shortlist(db,ui)
@@ -16,13 +17,25 @@ function list(db,ui) {
     const checked=d?!!detail:ui.picked.has(id)
     const active=d?.active===id
     const check=btn('check',checked?i('Check'):'','check '+(checked?'checked':''),id,`aria-label="练过${esc(item.name)}" aria-pressed="${checked}"`)
+    if(d&&!review){
+      const paused=d.state==='paused',running=active&&!paused
+      const toggle=expandable?btn('expand',i(ui.fold.has(id)?'ChevronRight':'ChevronDown'),'fold',id,`aria-label="${ui.fold.has(id)?'展开':'收起'}${esc(item.name)}" aria-expanded="${!ui.fold.has(id)}"`):''
+      const action=paused?'继续练琴并为':running?'停止':'开始'
+      const time=active||t.parts.has(id)?clock(t.parts.get(id)||0):''
+      const play=btn('switch',`<span data-time="${id}">${time}</span>${i(running?'Square':'Play')}`,'timing '+(active?'chosen':''),id,`aria-label="${action}${esc(item.name)}计时"`)
+      return `<div class="entry ${child?'child':''} ${checked?'selected':''}">
+        <div class="row track">
+          <span class="rowtitle">${child?'':tile(id)}${clipped(item.name)}</span>
+          ${toggle}${play}${check}
+        </div>
+      </div>`
+    }
     const title=btn(expandable?'expand':'check',`${child?'':tile(id)}<span>${esc(item.name)}${item.archived?'（已归档）':''}</span>${expandable?i(ui.fold.has(id)?'ChevronRight':'ChevronDown'):''}`,'rowtitle',id)
-    const time=d&&!review?btn('switch',`<span data-time="${id}">${t.parts.has(id)?clock(t.parts.get(id)):''}</span>${i(active?'Square':'Timer')}`,'timing '+(active?'chosen':''),id,`aria-label="${active?'停止':'开始'}${esc(item.name)}计时" ${d.state==='paused'?'disabled':''}`):''
     const value=detail&&seconds(detail.amount)
     const label=value?(detail.source==='estimate'?'约 ':'')+Math.floor(value/60)+':'+pad(value%60):detail?.amount?'待修正':'填时长'
     const amount=review&&checked?btn('amount',`<span>${label}</span>`,'amount '+detail.source,id,`aria-label="修改${esc(item.name)}时长"`):''
     return `<div class="entry ${child?'child':''} ${checked?'selected':''}">
-      <div class="row">${title}${time}${amount}${check}</div>
+      <div class="row">${title}${amount}${check}</div>
     </div>`
   }
   return `<div class="subhead"><h2>练习清单</h2><div class="tools">${plus('add','项目')}${plus('choose','选曲')}</div></div>
@@ -50,14 +63,24 @@ function practice(db,ui){
     ${!d && last?.task?.trim()?`<section class="task">${i('Bookmark')}<div><b>下次先练</b><p>${esc(last.task)}</p></div></section>`:''}
     <section class="hero ${paused?'rest':''}">
     <div class="status"><em></em>${d?(paused?'已暂停':'正在练琴'):'准备练琴'}</div>
-    <div id="clock">00:00:00</div>
-    ${d?`<div class="current">${d.active?name(db,d.active)+' <b id="part"></b>':'仅计总时长'}</div>`:''}
+    <div id="clock">00:00</div>
+    ${d?`<div class="current">${d.active?clipped(nameOf(db,d.active))+' <b id="part"></b>':'仅计总时长'}</div>`:''}
     <img src="./meadow.svg" alt="">
     </section>
     <div class="controls">${!d?btn('start',i('Play')+'开始练琴','primary')+btn('manual',i('SquarePen')+'补录','secondary'):
     (paused?btn('resume',i('Play')+'继续','primary'):btn('pause',i('Pause')+'暂停','primary'))+btn('end',i('Square')+'结束','secondary')}</div>
     </div><div>${list(db,ui)}
-    ${d?'<p class="hint">点秒表开始或切换分项，再点一次停止分项。</p>':''}</div></div>`
+    ${d?`<p class="hint">${paused?'点项目可选择从哪一项继续练琴。':'点整行开始或切换计时，再点一次只计总时长。'}</p>`:''}</div></div>`
+}
+export function resumeDialog(db,id){
+  const switching=db.draft.active&&db.draft.active!==id
+  return `<div class="form resume-prompt">
+    <h2 id="resume-title">继续练琴吗？</h2>
+    <p>${switching?'切换到':'继续练'}「<strong>${name(db,id)}</strong>」</p>
+    <p class="hint">确认后才开始计时，休息时间不计入练习。</p>
+    <div class="controls"><button type="button" class="secondary" data-close>保持暂停</button>
+    ${btn('resume-item',i('Play')+(switching?'切换并继续':'继续练琴'),'primary',id)}</div>
+  </div>`
 }
 export function balance(d) {
   const total=seconds(d.total)||0

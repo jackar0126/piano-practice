@@ -14,7 +14,7 @@ export function day(t = Date.now()) {
   return [d.getFullYear(),pad(d.getMonth()+1),pad(d.getDate())].join('-')
 }
 export function clock(s) {
-  return [Math.floor(s/3600),Math.floor(s/60)%60,s%60].map(pad).join(':')
+  return pad(Math.floor(s/60))+':'+pad(s%60)
 }
 export function duration(s) {
   if(s==null) return '未填时长'
@@ -56,7 +56,15 @@ export function transition(d, action, now, id=null) {
     if(d.active) select(d,d.active)
   }
   if(action==='pause') d.state='paused'
-  if(action==='resume') d.state='running'
+  if(action==='resume'){
+    d.state='running'
+    // A confirmed row tap resumes directly on that item. The ordinary
+    // Continue button leaves the previous selection (including null) intact.
+    if(id){
+      d.active=id
+      select(d,id)
+    }
+  }
   if(action==='end') {
     d.state='review'
     d.end=now

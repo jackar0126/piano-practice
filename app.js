@@ -2,7 +2,7 @@ import {day,clock,seconds,createDraft,transition,elapsed,commit,select,edit} fro
 import {open,save,read} from './storage.js'
 import {picker,suggestions} from './picker.js'
 import {addToList,shortlist,rememberNames} from './library.js'
-import {view,itemDialog,balance,amountDialog} from './view.js'
+import {view,itemDialog,balance,amountDialog,resumeDialog} from './view.js'
 import {panel,download,preview,validate} from './transfer.js'
 let candidate=null,offline='正在准备…'
 function setOffline(status){
@@ -55,8 +55,18 @@ function persist(message) {
     notify(error.message)
   })
 }
+const fitNames=new ResizeObserver(entries=>{
+  for(const {target} of entries){
+    const overflow=target.firstElementChild.offsetWidth-target.clientWidth
+    target.classList.toggle('faded',overflow>0)
+    target.style.setProperty('--travel',-Math.max(0,overflow)+'px')
+    target.style.setProperty('--speed',Math.max(4,overflow/35)+'s')
+  }
+})
 function render(top=false) {
+  fitNames.disconnect()
   app.innerHTML=view(db,ui,panel())
+  for(const node of app.querySelectorAll('.clip'))fitNames.observe(node)
   setOffline(offline)
   tick()
   if(top)window.scrollTo(0,0)
@@ -86,7 +96,9 @@ app.oninput=e=>{
 }
 const toggle=(set,id)=>set.has(id)?set.delete(id):set.add(id)
 app.onclick=e=>{
-  const control=e.target.closest('button')
+  // A row owns the empty space, icon and name. Explicit controls win so
+  // that checking a box or folding a category never switches the timer.
+  const control=e.target.closest('button')||e.target.closest('.track')?.querySelector('.timing')
   if(!control)return
   const {action:a,id}=control.dataset
   const now=Date.now(),d=db.draft
@@ -105,6 +117,13 @@ app.onclick=e=>{
     return render(true)
   }
   if(a==='expand'){toggle(ui.fold,id);return render()}
+  if(a==='switch'&&d?.state==='paused'){
+    dialog.innerHTML=resumeDialog(db,id)
+    dialog.setAttribute('aria-labelledby','resume-title')
+    dialog.onclick=defaultClick
+    dialog.showModal()
+    return
+  }
   if(a==='date'){ui.date=id;return render()}
   if(a==='month'){
     const [y,m]=ui.date.split('-').map(Number)
@@ -205,6 +224,14 @@ function defaultClick(e){
   const control=e.target.closest('button')
   const action=control?.dataset.action
   const id=control?.dataset.id
+  if(action==='resume-item'){
+    if(!dialog.open||db.draft?.state!=='paused')return
+    if(!transition(db.draft,'resume',Date.now(),id)){
+      dialog.close()
+      return notify('设备时间早于上次计时，请检查系统时间')
+    }
+    return finishDialog()
+  }
   if(action==='reuse'){
     addToList(db,ui,[id])
     return finishDialog('已沿用原曲并加入本次清单')
@@ -239,7 +266,7 @@ function defaultClick(e){
     render(true)
   }
 }
-dialog.onclose=()=>{candidate=null}
+dialog.onclose=()=>{candidate=null;dialog.removeAttribute('aria-labelledby')}
 dialog.onsubmit=e=>{
   e.preventDefault()
   const form=e.target,id=form.dataset.id
