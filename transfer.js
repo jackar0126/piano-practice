@@ -1,6 +1,7 @@
 import {migrate,categories,validDate,day,stats,duration,elapsed} from './model.js'
 import {nameOf,btn,esc} from './view.js'
 import {icon as i} from './icons.js'
+import {emojiChoices} from './library.js'
 const row=(a,icon,title)=>btn(a,i(icon)+title+i('ChevronRight'),'export')
 export function panel(){
   return `<h2>数据管理</h2><section class="card">
@@ -70,6 +71,7 @@ export function validate(db){
   const ids=unique(db.items)
   for(const x of db.items)check(uuid(x.id)&&cats.has(x.category)&&typeof x.name==='string'&&x.name.trim()&&typeof x.archived==='boolean')
   for(const x of db.items)if(x.aliases!==undefined)check(Array.isArray(x.aliases)&&x.aliases.every(v=>typeof v==='string'&&v.trim()))
+  for(const x of db.items)if(x.emoji!==undefined)check(x.category==='piece'&&(x.emoji===''||emojiChoices.includes(x.emoji)),'曲目标记无效')
   const known=id=>ids.has(id)||cats.has(id)
   unique(db.sessions)
   for(const s of db.sessions){

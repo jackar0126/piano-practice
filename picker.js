@@ -1,7 +1,7 @@
 import {icon} from './icons.js'
-import {matches,key,mergeSongs,shortlist,addToList} from './library.js'
+import {matches,key,mergeSongs,shortlist,addToList,recentSongs} from './library.js'
 import {duration,stats} from './model.js'
-import {esc,btn} from './view.js'
+import {esc,btn,badge,emojiPicker,previewEmoji,saveEmoji} from './view.js'
 import {download,validate} from './transfer.js'
 
 const searchIcon='<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>'
@@ -9,13 +9,14 @@ const close=`<button type="button" data-close aria-label="关闭">${icon('X')}</
 const header=title=>`<div class="sheethead"><h2>${title}</h2>${close}</div>`
 function choice(hit,action,label,disabled=false,selected=false){
   const {item,reason}=hit
-  return btn(action,`${icon('Music')}<span>${esc(item.name)}${item.archived?'（已归档）':''}${reason?'<small>'+esc(reason)+'</small>':''}</span><b>${label}</b>`,
+  return btn(action,`${badge(item)||icon('Music')}<span>${esc(item.name)}${item.archived?'（已归档）':''}${reason?'<small>'+esc(reason)+'</small>':''}</span><b>${label}</b>`,
     'songpick'+(selected?' markedPick':''),item.id,disabled?'disabled':'')
 }
 export function picker(dialog,db,ui,finish,mergeFrom=''){
   const byId=id=>db.items.find(x=>x.id===id)
   const old=byId(mergeFrom)
-  const included=new Set(shortlist(db,ui).items.map(x=>x.id))
+  const included=new Set(shortlist(db,ui).map(x=>x.id))
+  const recent=new Map([...recentSongs(db)].map((id,index)=>[id,index]))
   const pending=new Set()
   let multi=false,query='',prepared=null
   const find=s=>dialog.querySelector(s)
@@ -41,12 +42,14 @@ export function picker(dialog,db,ui,finish,mergeFrom=''){
       const create=exact?'<small>同名曲目已存在</small>':btn('new',icon('Plus')+(query?'新建此曲':'新建曲目'),'link')
       find('.picktools').innerHTML=create+btn('multi',multi?'取消多选':'多选','link')
     }
-    if(!query&&!old)hits.sort((a,b)=>Number(included.has(a.item.id))-Number(included.has(b.item.id)))
+    const grouped=!query&&!old&&recent.size>0
+    if(grouped)hits.sort((a,b)=>(recent.get(a.item.id)??Infinity)-(recent.get(b.item.id)??Infinity))
     const list=find('.results')
-    list.innerHTML=hits.map(h=>{
+    list.innerHTML=hits.map((h,k)=>{
       if(old)return choice(h,'target','保留这首')
       const id=h.item.id,selected=pending.has(id),exists=included.has(id)
-      return choice(h,'use',exists?'清单中':selected?'已选':h.item.archived?'恢复并选用':'选用',exists,selected)
+      const heading=grouped?(k===0?'最近 3 场练过':k===recent.size?'其他曲目':''):''
+      return (heading?'<small class="pickgroup">'+heading+'</small>':'')+choice(h,'use',exists?'清单中':selected?'已选':h.item.archived?'恢复并选用':'选用',exists,selected)
     }).join('')||`<p class="hint">${old?'没有找到曲目，请换个关键词。':'没有找到相似曲目。可用上方「新建曲目」添加。'}</p>`
     if(reset)list.scrollTop=0
     find('.submitPick').innerHTML=multi?btn('apply-picks',`加入本次清单（${pending.size}）`,'primary full','',pending.size?'':'disabled'):''
@@ -59,11 +62,11 @@ export function picker(dialog,db,ui,finish,mergeFrom=''){
   function create(){
     dialog.innerHTML=`<form class="sheet" id="newSong">${header('新建曲目')}
       <label>曲目名称<input name="title" required maxlength="80" value="${esc(query)}" placeholder="输入曲名"></label>
-      <div id="similar"></div><div class="controls">${btn('back','返回','secondary')}<button class="primary">新建并加入</button></div></form>`
+      ${emojiPicker()}<div id="similar"></div><div class="controls">${btn('back','返回','secondary')}<button class="primary">新建并加入</button></div></form>`
     const form=find('form')
     const input=form.elements.title
-    input.oninput=()=>suggestions(form,db)
-    input.oninput()
+    form.oninput=()=>suggestions(form,db)
+    form.oninput()
     if(!query)input.focus()
     form.onsubmit=e=>{
       e.stopPropagation()
@@ -71,7 +74,9 @@ export function picker(dialog,db,ui,finish,mergeFrom=''){
       const name=input.value.trim()
       if(!key(name)||!suggestions(form,db))return
       const id=crypto.randomUUID()
-      db.items.push({id,category:'piece',name,archived:false})
+      const item={id,category:'piece',name,archived:false}
+      saveEmoji(form,item)
+      db.items.push(item)
       pending.add(id)
       use(pending)
     }
@@ -130,6 +135,7 @@ export function suggestions(form,db){
   const submit=form.querySelector('.primary')
   const text=form.elements.title.value.trim()
   const isSong=!form.elements.category||form.elements.category.value==='piece'
+  previewEmoji(form,isSong)
   const hits=isSong&&key(text)?matches(db,text,form.dataset.id):[]
   const exact=hits.some(x=>x.exact)
   submit.disabled=!!isSong&&(!key(text)||exact)

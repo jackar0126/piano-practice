@@ -94,7 +94,7 @@ export function commit(db) {
   const d=db.draft
   if(d?.state!=='review') return '没有待保存的练习'
   const total=seconds(d.total)
-  if(!total) return '请填写有效总时长（最多 1440 分钟）'
+  if(!total) return '总时长须大于 0 且不超过 1440 分钟，秒数请填 0～59'
   if(!validDate(d.date)||d.date>day()) return '请选择今天或更早的日期'
   const details=d.details.map(x=>({id:x.id,practiced:true,seconds:seconds(x.amount),source:x.amount?x.source:'unknown'}))
   if(details.some(x=>x.source!=='unknown' && !x.seconds)) return '请检查分项分钟数，不确定可留空'
@@ -111,9 +111,10 @@ export function edit(s,now) {
 }
 export function stats(sessions) {
   let total=0
-  const songs=new Map()
+  const songs=new Map(),daily=new Map()
   for(const s of sessions){
     total+=s.total
+    daily.set(s.date,(daily.get(s.date)||0)+s.total)
     for(const x of s.details){
       if(!songs.has(x.id))songs.set(x.id,{count:0,timed:0,sum:0,estimated:false})
       const a=songs.get(x.id)
@@ -122,6 +123,14 @@ export function stats(sessions) {
       if(x.source==='estimate')a.estimated=true
     }
   }
-  return {total,count:sessions.length,days:new Set(sessions.map(s=>s.date)).size,songs}
+  let last,run=0,longest=0
+  for(const date of [...daily.keys()].sort()){
+    // Parse calendar dates in UTC so daylight saving changes never split a streak.
+    const index=Date.parse(date)/86400000
+    run=index===last+1?run+1:1
+    longest=Math.max(run,longest)
+    last=index
+  }
+  return {total,count:sessions.length,days:daily.size,longest,daily,songs}
 }
 export const newest=(a,b)=>b.date.localeCompare(a.date)||b.created-a.created

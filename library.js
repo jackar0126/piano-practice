@@ -1,5 +1,22 @@
 import {newest,elapsed} from './model.js'
 
+// Unset follows the title. An explicit empty string turns the icon off.
+const signs=[
+  ['🎠',/木马|木馬|merry.go.round|carousel/i],['🦢',/天鹅|天鵝|swan/i],['🐦',/鸟|鳥|云雀|百灵|bird/i],
+  ['🐴',/马|馬|horse/i],['🦋',/蝴蝶|梁祝|butterfly/i],['🐝',/蜂|bumblebee/i],
+  ['🐱',/猫|貓|cat\b/i],['🐶',/狗|犬|puppy/i],['🐟',/鱼|魚|trout/i],
+  ['🌙',/月|夜曲|lune|moon|nocturne/i],['⭐',/星|star/i],['☀️',/阳光|太阳|晨|sun/i],
+  ['🌧️',/雨|rain/i],['❄️',/雪|冬|snow/i],['🌊',/海|浪|河|水|ocean/i],
+  ['🌲',/森林|树林|松树/i],['🌸',/樱|花|春|spring/i],['🍁',/枫|秋|autumn/i],
+  ['🏰',/城堡|天空之城|castle/i],['💃',/圆舞|舞曲|waltz/i],['💌',/爱|情书|love/i],
+  ['🎹',/钢琴|piano/i],['📘',/练习曲|车尔尼|哈农|czerny|etude|hanon/i],['🎵',/奏鸣|小调|大调|sonata/i]
+]
+export const emojiChoices=signs.map(([symbol])=>symbol)
+export function songEmoji(item){
+  if(item?.category!=='piece')return ''
+  return item.emoji??signs.find(([,pattern])=>pattern.test(item.name))?.[0]??''
+}
+
 // Keep the original names. Normalization is used only for lookup.
 export const key=s=>s.normalize('NFKC').toLowerCase().replace(/[\s《》「」“”]/gu,'')
 const versions=/进阶版?|初级版?|高级版?|简易版?|简化版?|原版|完整版|改编版?|入门版?|四手联弹|独奏版/g
@@ -66,16 +83,20 @@ export function matches(db,query,exclude=''){
   }
   return hits.sort((a,b)=>b.score-a.score||Number(a.item.archived)-Number(b.item.archived))
 }
+// One song ID per work, even after renaming or merging. Keep the most recent order.
+export function recentSongs(db){
+  const available=new Set(db.items.filter(x=>x.category==='piece'&&!x.archived).map(x=>x.id))
+  return new Set([...db.sessions].sort(newest).slice(0,3)
+    .flatMap(s=>s.details.map(x=>x.id)).filter(id=>available.has(id)))
+}
 export function shortlist(db,ui){
   const d=db.draft
   const pieces=new Map(db.items.filter(x=>x.category==='piece').map(x=>[x.id,x]))
   const editing=d&&db.sessions.some(s=>s.id===d.id)
-  const recent=editing?[]:([...db.sessions].sort(newest)[0]?.details||[])
-    .map(x=>x.id).filter(id=>pieces.has(id)&&!pieces.get(id).archived)
+  const recent=editing?[]:recentSongs(db)
   const checked=d?d.details.map(x=>x.id):[...ui.picked]
-  const ids=new Set([...recent.slice(0,3),...(d?.shown||ui.added),...checked])
-  const items=[...ids].map(id=>pieces.get(id)).filter(item=>item&&(!item.archived||checked.includes(item.id)))
-  return {items,more:recent.filter(id=>!ids.has(id))}
+  const ids=new Set([...recent,...(d?.shown||ui.added),...checked])
+  return [...ids].map(id=>pieces.get(id)).filter(item=>item&&(!item.archived||checked.includes(item.id)))
 }
 export function addToList(db,ui,ids){
   const selected=new Set(db.draft?.shown||ui.added)
@@ -99,6 +120,7 @@ export function mergeSongs(db,from,to){
   const old=lookup(from),keep=lookup(to)
   if(!old||!keep)throw Error('未找到该曲目')
   rememberNames(keep,[old.name,...(old.aliases||[])])
+  if(keep.emoji===undefined&&old.emoji!==undefined)keep.emoji=old.emoji
   keep.archived=false
   let overlapCount=0
   for(const s of copy.sessions){

@@ -1,8 +1,8 @@
 import {day,clock,seconds,createDraft,transition,elapsed,commit,select,edit} from './model.js'
 import {open,save,read} from './storage.js'
 import {picker,suggestions} from './picker.js'
-import {addToList,shortlist,rememberNames} from './library.js'
-import {view,itemDialog,balance,amountDialog,resumeDialog} from './view.js'
+import {addToList,rememberNames} from './library.js'
+import {view,itemDialog,balance,amountDialog,resumeDialog,saveEmoji} from './view.js'
 import {panel,download,preview,validate} from './transfer.js'
 let candidate=null,offline='正在准备…'
 function setOffline(status){
@@ -83,15 +83,26 @@ function tick(){
     if(t.parts.has(id))node.textContent=clock(t.parts.get(id))
   }
 }
-function updateTotal(){
-  document.querySelector('#balance').innerHTML=balance(db.draft)
-  document.querySelector('#total-time').textContent=clock(seconds(db.draft.total)||0)
+function timeValue(container,field){
+  const min=container.querySelector('[name='+field+']').value.trim()
+  const sec=container.querySelector('[name='+field+'Sec]').value.trim()
+  if(!min&&!sec)return ''
+  if(!/^\d{0,4}$/.test(min)||!/^\d{0,2}$/.test(sec))return ':'
+  return (min||'0')+':'+sec.padStart(2,'0')
 }
+document.addEventListener('focusin',e=>{
+  if(e.target.matches('.time-fields input'))e.target.select()
+})
+document.addEventListener('beforeinput',e=>{
+  if(e.target.matches('.time-fields input')&&e.data&&/\D/.test(e.data))e.preventDefault()
+})
 app.oninput=e=>{
   const {name,value}=e.target
   if(db.draft?.state!=='review'||!name)return
-  db.draft[name]=value
-  updateTotal()
+  if(name==='total'||name==='totalSec'){
+    db.draft.total=timeValue(app,'total')
+    document.querySelector('#balance').innerHTML=balance(db.draft)
+  }else db.draft[name]=value
   persist()
 }
 const toggle=(set,id)=>set.has(id)?set.delete(id):set.add(id)
@@ -133,11 +144,6 @@ app.onclick=e=>{
   if(a==='choose'||a==='merge'){
     if(a==='merge'&&d)return notify('请先结束练习并保存，再合并曲目')
     return picker(dialog,db,ui,message=>{persist(message);render()},a==='merge'?id:'')
-  }
-  if(a==='more'){
-    addToList(db,ui,shortlist(db,ui).more)
-    if(d)persist()
-    return render()
   }
   if(a==='amount'){
     dialog.innerHTML=amountDialog(db,id)
@@ -236,8 +242,13 @@ function defaultClick(e){
     addToList(db,ui,[id])
     return finishDialog('已沿用原曲并加入本次清单')
   }
+  if(action==='step'){
+    const min=dialog.querySelector('[name=amount]')
+    min.value=Math.max(0,Math.min(1440,Number(min.value)+Number(id)))
+    return
+  }
   if(action==='clear'){
-    dialog.querySelector('[name=amount]').value=''
+    for(const input of dialog.querySelectorAll('.time-fields input'))input.value=''
     dialog.querySelector('form').requestSubmit()
     return
   }
@@ -272,9 +283,9 @@ dialog.onsubmit=e=>{
   const form=e.target,id=form.dataset.id
   if(form.dataset.amountForm){
     const x=select(db.draft,form.dataset.amountForm)
-    const value=form.elements.amount.value.trim().replace('：',':')
+    const value=timeValue(form,'amount')
     if(value&&!seconds(value)){
-      form.querySelector('.danger').textContent='请输入有效分钟数或分:秒，也可留空'
+      form.querySelector('.danger').textContent='秒数请填 0～59，时长须大于 0 且不超过 1440 分钟。'
       return
     }
     if(seconds(value)!==seconds(x.amount)||!value){
@@ -292,9 +303,11 @@ dialog.onsubmit=e=>{
   if(id){
     const item=db.items.find(x=>x.id===id),old=item.name
     item.name=name
+    saveEmoji(form,item)
     if(category==='piece')rememberNames(item,[old])
   }else{
     const item={id:crypto.randomUUID(),name,category,archived:false}
+    saveEmoji(form,item)
     db.items.push(item)
     if(category==='piece')addToList(db,ui,[item.id])
   }
