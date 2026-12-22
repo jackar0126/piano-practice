@@ -2,37 +2,10 @@ import {day,clock,seconds,createDraft,transition,elapsed,commit,select,edit} fro
 import {open,save,read} from './storage.js'
 import {picker,suggestions} from './picker.js'
 import {addToList,rememberNames} from './library.js'
-import {view,itemDialog,balance,amountDialog,resumeDialog,saveEmoji} from './view.js'
+import {view,libraryRows,itemDialog,balance,amountDialog,resumeDialog,saveEmoji} from './view.js'
 import {panel,download,preview,validate} from './transfer.js'
-let candidate=null,offline='正在准备…'
-function setOffline(status){
-  offline=status
-  const el=document.querySelector('#offline')
-  if(el)el.textContent=status
-}
-// A new worker installs the whole bundle for the next navigation. Never
-// reload this page behind the user's back, especially while timing or typing.
-async function refreshCache(){
-  const sw=navigator.serviceWorker
-  if(!sw)return setOffline('当前环境不支持离线使用')
-  if(sw.controller)setOffline('离线已就绪')
-  try{
-    const registration=await sw.register('./sw.js',{updateViaCache:'none'})
-    if(registration.active){
-      setOffline('离线已就绪')
-      if(navigator.onLine&&!registration.installing)await registration.update()
-      return
-    }
-    const worker=registration.installing
-    if(worker)worker.addEventListener('statechange',()=>{
-      if(worker.state==='redundant'&&!registration.active)setOffline('缓存失败，请联网刷新')
-    })
-    await sw.ready
-    setOffline('离线已就绪')
-  }catch{
-    if(!sw.controller)setOffline('离线未就绪，请联网刷新')
-  }
-}
+import {startUpdates,updateLabels,checkUpdate} from './updates.js'
+let candidate=null
 const app=document.querySelector('#app')
 const dialog=document.body.appendChild(document.createElement('dialog'))
 const ui={page:'practice',picked:new Set(),added:new Set(),fold:new Set(),date:day()}
@@ -67,7 +40,7 @@ function render(top=false) {
   fitNames.disconnect()
   app.innerHTML=view(db,ui,panel())
   for(const node of app.querySelectorAll('.clip'))fitNames.observe(node)
-  setOffline(offline)
+  updateLabels()
   tick()
   if(top)window.scrollTo(0,0)
 }
@@ -98,6 +71,11 @@ document.addEventListener('beforeinput',e=>{
 })
 app.oninput=e=>{
   const {name,value}=e.target
+  if(e.target.id==='library-query'){
+    ui.query=value
+    document.querySelector('#library-rows').innerHTML=libraryRows(db,value)
+    return
+  }
   if(db.draft?.state!=='review'||!name)return
   if(name==='total'||name==='totalSec'){
     db.draft.total=timeValue(app,'total')
@@ -122,7 +100,14 @@ app.onclick=e=>{
     else download(db,a)
     return
   }
+  if(a==='update')return checkUpdate(dialog,()=>!db.draft&&!ui.picked.size&&!ui.added.size)
+  if(a==='manage'){
+    ui.manage=true
+    ui.query=''
+    return render(true)
+  }
   if(a==='nav'){
+    ui.manage=false
     ui.page=id
     if(id==='history')ui.date=day()
     return render(true)
@@ -311,6 +296,7 @@ dialog.onsubmit=e=>{
     db.items.push(item)
     if(category==='piece')addToList(db,ui,[item.id])
   }
+  ui.query=''
   ui.fold.delete(category)
   dialog.close()
   persist()
@@ -318,10 +304,17 @@ dialog.onsubmit=e=>{
 }
 try {
   db=await open()
+  try{
+    const upgraded=sessionStorage.getItem('practice-update')
+    if(upgraded){
+      sessionStorage.removeItem('practice-update')
+      ui.page='mine'
+      notify(upgraded===document.documentElement.dataset.build?'已更新到 '+document.documentElement.dataset.release:'请重新检查更新')
+    }
+  }catch{}
   app.removeAttribute('aria-busy')
   render()
-  void refreshCache()
-  window.addEventListener('online',refreshCache)
+  startUpdates()
   setInterval(tick,250)
   document.addEventListener('visibilitychange',()=>{if(!document.hidden)tick()})
 } catch(e) {app.textContent='无法读取本机数据，请允许浏览器使用本地存储后刷新。';console.error(e)}

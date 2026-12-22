@@ -134,14 +134,33 @@ function review(db,ui){
   </section></div></div>
   <div class="savebar">${btn('save',i('Check')+(editing?'保存修改':'保存练习'),'primary')}</div>`
 }
+// A decorative staff stays in the free space beside the duration.
+const staff=`<svg class="staff" aria-hidden="true" viewBox="0 0 160 84" fill="none" preserveAspectRatio="xMaxYMid meet">
+  <defs><linearGradient id="fadeStaff"><stop stop-color="#5b9e79" stop-opacity="0"/><stop offset=".32" stop-color="#5b9e79"/></linearGradient></defs>
+  <g stroke="url(#fadeStaff)" stroke-width="1.15" opacity=".34" transform="translate(0 -3)">
+    <path d="M-5 28C53 74 99 63 170 8M-5 35C53 81 99 70 170 15M-5 42C53 88 99 77 170 22M-5 49C53 95 99 84 170 29M-5 56C53 102 99 91 170 36"/>
+  </g>
+  <g fill="#49896d" transform="translate(69 54) rotate(8)">
+    <path d="M0 0v-24l21-6v25h-2.6v-19L2.6-19V0Z"/>
+    <ellipse cx="-3" cy="0" rx="6.2" ry="4.3" transform="rotate(-25 -3 0)"/>
+    <ellipse cx="15.5" cy="-5" rx="6.2" ry="4.3" transform="rotate(-25 15.5 -5)"/>
+  </g>
+  <g fill="#6ca47e" transform="translate(126 38) rotate(-9)">
+    <ellipse cx="-3" cy="0" rx="5.2" ry="3.8" transform="rotate(-23)"/>
+    <path d="M0 2v-23h2.4c.8 6 11 6 7.5 15C9-10 5-10 2.4-13V1Z"/>
+  </g>
+  <path fill="#d7a953" d="M47 17Q47.8 23 54 24Q47.8 25 47 31Q46 25 40 24Q46 23 47 17M111 59Q112 63 116 64Q112 65 111 69Q110 65 106 64Q110 63 111 59"/>
+</svg>`
 function summary(a){
   const hours=Math.floor(a.total/3600),mins=Math.floor(a.total%3600/60)
-  const full=hours?`<b>${hours}</b> 小时 <b>${mins}</b> 分`:a.total&&mins===0?'不足 1 分钟':`<b>${mins}</b> 分钟`
-  return `<section class="summary">
-    <div><small>累计练琴</small><b>${a.days}</b> 天</div>
-    <div class="effective"><small>有效总时长</small>${full}</div>
-    <div><small>最长连续练琴</small><b>${a.longest}</b> 天</div>
-    <div class="sessions"><small>练习场次</small><b>${a.count}</b> 场</div>
+  const full=hours?`<b>${hours}</b> 小时 <b>${mins}</b> 分`:a.total&&mins===0?'不足 <b>1</b> 分钟':`<b>${mins}</b> 分钟`
+  return `<section class="summary" aria-label="练琴总览">
+    <div class="effective"><div><small>${i('Clock3')}有效总时长</small><span>${full}</span></div>${staff}</div>
+    <div class="metrics">
+      <div><small>${i('CalendarDays')}累计练琴</small><b>${a.days}</b> 天</div>
+      <div><small>${i('Flame')}最长连续</small><b>${a.longest}</b> 天</div>
+      <div class="sessions"><small>${i('Music')}练习场次</small><b>${a.count}</b> 场</div>
+    </div>
   </section>`
 }
 const heat=s=>s>=7200?4:s>=3600?3:s>=1800?2:s>0?1:0
@@ -172,23 +191,41 @@ function history(db,ui) {
     return `<div class="song"><b>${badge(x)}${esc(x.name)}${x.archived?'（已归档）':''}</b><small>练过 ${v.count} 次 · ${v.timed} 次有时长 · ${v.estimated?'约 ':''}${duration(v.timed?v.sum:null)}</small></div>`
   }).join('')||'<p class="empty">勾选曲目后，这里会显示次数和时长。</p>'}</section></div></div>`
 }
+export function libraryRows(db,query){
+  const normalize=s=>s.normalize('NFKC').toLowerCase().replace(/\s/g,'')
+  const q=normalize(query)
+  const canMerge=db.items.filter(x=>x.category==='piece').length>1
+  const found=db.items.filter(x=>!q||[x.name,...(x.aliases||[])].some(s=>normalize(s).includes(q)))
+  if(!found.length)return `<p class="empty">${q?'没有匹配的项目或曲目':'可在右上角添加自定义项目或曲目。'}</p>`
+  return [false,true].map(arch=>{
+    const items=found.filter(x=>x.archived===arch)
+    if(!items.length)return ''
+    return `<h2>${arch?'已归档':'在练'} · ${items.length}</h2><section class="card">${items.map(x=>`
+      <div class="song between"><div><b>${badge(x)}${esc(x.name)}</b><small>${name(db,x.category)}</small></div>
+      <div class="tools">${x.category==='piece'&&canMerge?btn('merge','合并','link',x.id):''}${btn('rename',x.category==='piece'?'编辑':'改名','link',x.id)}${btn('archive',arch?'恢复':'归档','muted',x.id)}</div></div>`).join('')}</section>`
+  }).join('')
+}
 function mine(db,extra){
   const {release,build}=document.documentElement.dataset
-  return `<div class="layout"><div><div class="subhead"><h2>项目与曲目</h2>${plus('add','添加项目')}</div>
-  ${[false,true].map(arch=>{
-    const items=db.items.filter(x=>x.archived===arch)
-    return `${arch&&items.length?'<h2>已归档</h2>':''}<section class="card">${items.map(x=>`<div class="song between"><div><b>${badge(x)}${esc(x.name)}</b><small>${name(db,x.category)}</small></div><div class="tools">${x.category==='piece'&&db.items.filter(i=>i.category==='piece').length>1?btn('merge','合并','link',x.id):''}${btn('rename',x.category==='piece'?'编辑':'改名','link',x.id)}${btn('archive',arch?'恢复':'归档','muted',x.id)}</div></div>`).join('')||(!arch?'<p class="empty">添加常练曲目或自定义项目，每次练琴都能直接选。</p>':'')}</section>`
-  }).join('')}</div><div>${extra}</div></div>
-  <footer class="version">${navigator.onLine?'':'离线 · '}${release} · ${build.slice(0,6)}</footer>`
+  const pieces=db.items.filter(x=>x.category==='piece').length
+  const overview=btn('manage',`<span class="tile piece">${i('ListMusic')}</span>
+    <span><b>项目与曲目</b><small>${pieces} 首曲目 · ${db.items.length-pieces} 个自定义项目</small></span>${i('ChevronRight')}`,'card manager')
+  return `<div class="mine"><div>${overview}</div>${extra}</div>
+  <footer class="version">${btn('update',`<span id="local-version">${navigator.onLine?'':'离线 · '}${release} · ${build.slice(0,6)}</span><span id="check-label">检查更新</span>`,'version-link')}</footer>`
 }
 export function view(db,ui,extra=''){
   if(db.draft?.state==='review')return review(db,ui)
   const tabs=[['practice','Piano','练琴'],['history','CalendarDays','记录'],['mine','UserRound','我的']]
+  const nav=`<nav>${tabs.map(([id,icon,title])=>btn('nav',i(icon)+title,ui.page===id?'active':'',id)).join('')}</nav>`
+  if(ui.page==='mine'&&ui.manage)return `<div class="library">
+    <header>${btn('nav',i('ChevronLeft')+'我的','link','mine')}<h1>项目与曲目</h1>${plus('add','添加')}</header>
+    <input type="search" id="library-query" placeholder="搜索项目、曲名或曾用名" aria-label="搜索项目与曲目" value="${esc(ui.query)}">
+    <div id="library-rows">${libraryRows(db,ui.query)}</div></div>${nav}`
   const now=new Date()
   const title=ui.page==='practice'?'<img src="./brand.svg" alt="">练琴记录':tabs.find(x=>x[0]===ui.page)[2]
   return `<header><h1>${title}</h1><div class="date">${now.getMonth()+1}月${now.getDate()}日　周${'日一二三四五六'[now.getDay()]}</div></header>
     ${ui.page==='practice'?practice(db,ui):ui.page==='history'?history(db,ui):mine(db,extra)}
-    <nav>${tabs.map(([id,icon,title])=>btn('nav',i(icon)+title,ui.page===id?'active':'',id)).join('')}</nav>`
+    ${nav}`
 }
 export function itemDialog(db,id,defaultCategory='piece') {
   const item=db.items.find(x=>x.id===id)
