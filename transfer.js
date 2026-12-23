@@ -1,5 +1,5 @@
 import {migrate,categories,studyItems,validDate,day,stats,duration,elapsed} from './model.js'
-import {validSlot,validSchedule} from './lessons.js'
+import {validSlot,validSchedule,validLesson} from './lessons.js'
 import {nameOf,btn,esc} from './view.js'
 import {icon as i} from './icons.js'
 import {emojiChoices} from './library.js'
@@ -67,6 +67,8 @@ export function validate(db){
   check(db?.version===1,'备份版本不兼容')
   check(db.draft===null && db.settings && typeof db.settings==='object'&&!Array.isArray(db.settings))
   if(db.settings.weeklyLesson!==undefined)check(validSchedule(db.settings.weeklyLesson),'自动记课设置无效')
+  const queue=db.settings.pendingLessons
+  if(queue!==undefined)check(Array.isArray(queue)&&queue.every(validLesson)&&new Set(queue.map(x=>x.date)).size===queue.length,'待确认课程无效')
   check(Array.isArray(db.categories))
   migrate(db)
   const cats=unique(db.categories)

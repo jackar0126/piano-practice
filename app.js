@@ -1,9 +1,9 @@
 import {day,clock,seconds,createDraft,transition,elapsed,commit,select,edit,studyItems} from './model.js'
-import {collectLessons,validSlot,schedule,lengthOf} from './lessons.js'
+import {collectLessons,validSlot,schedule,lengthOf,plusDays,weekdays,validSchedule,ended,dueLessons,resolveLesson,nearbyLessons,reconcile,overlaps} from './lessons.js'
 import {open,save,read} from './storage.js'
 import {picker,suggestions} from './picker.js'
 import {addToList,rememberNames} from './library.js'
-import {view,libraryRows,itemDialog,balance,amountDialog,resumeDialog,saveEmoji,scheduleDialog,animateToday} from './view.js'
+import {view,libraryRows,itemDialog,balance,amountDialog,resumeDialog,saveEmoji,scheduleDialog,animateToday,attendance,matchDialog} from './view.js'
 import {panel,download,preview,validate} from './transfer.js'
 import {startUpdates,updateLabels,checkUpdate} from './updates.js'
 let candidate=null
@@ -37,12 +37,77 @@ const fitNames=new ResizeObserver(entries=>{
     target.style.setProperty('--speed',Math.max(4,overflow/35)+'s')
   }
 })
+let snoozed=false
+function lessonPrompt(html,handle){
+  dialog.innerHTML=html
+  dialog.setAttribute('aria-labelledby','lesson-title')
+  dialog.onclick=e=>{
+    const control=e.target.closest('button')
+    if(control&&dialog.open)handle(control.dataset)
+  }
+  dialog.showModal()
+}
+function promptDue(){
+  if(snoozed||db.draft||dialog.open||document.hidden)return
+  const slot=dueLessons(db)[0]
+  if(!slot)return
+  snoozed=true
+  lessonPrompt(attendance(db,slot),({action})=>{
+    if(action==='later')return dialog.close()
+    if(action==='move-class'||action==='move-back'){
+      const field=dialog.querySelector('.move-date')
+      field.hidden=!field.hidden
+      dialog.querySelector('.attendance-actions').hidden=!field.hidden
+      dialog.querySelector('[role=alert]').textContent=''
+      if(!field.hidden)field.scrollIntoView({block:'nearest'})
+      return
+    }
+    if(action==='attend'&&overlaps(db,slot)&&!confirm('此课与已有计时重叠，仍要再计入 '+lengthOf(slot)+' 分钟吗？'))return
+    const move=action==='move-confirm'
+    const error=resolveLesson(db,slot,move?'move':action,dialog.querySelector('[name=move]').value)
+    if(error)return dialog.querySelector('[role=alert]').textContent=error
+    if(action==='attend'&&ui.page==='history')ui.date=slot.date
+    finishDialog(move?'已调整这节课的日期':action==='attend'?'已记录老师授课':'这节课不再记录')
+    snoozed=false
+    setTimeout(promptDue,0)
+  })
+}
 function catchUp(){
-  if(dialog.open||document.hidden)return false
-  const result=collectLessons(db)
-  if(!result)return false
-  persist(result.overlap?'课程与计时重叠，已跳过重叠的课':result.added?'已自动记录 '+result.added+' 次课':'')
-  return true
+  if(db.draft||dialog.open||document.hidden)return false
+  const changed=collectLessons(db)
+  if(changed)persist()
+  if(!snoozed&&dueLessons(db).length)setTimeout(promptDue,0)
+  return changed
+}
+function saveManualLesson(d){
+  // Validate and reconcile on a private copy. Commit both decisions together.
+  const copy=structuredClone(db)
+  const draft=copy.draft
+  copy.draft=null
+  collectLessons(copy)
+  const slots=nearbyLessons(copy,d.date)
+  copy.draft=draft
+  const editing=db.sessions.some(s=>s.id===d.id)
+  const error=commit(copy)
+  if(error)return notify(error)
+  function finish(choice,shift){
+    reconcile(copy,d.date,choice,shift)
+    db=copy
+    ui.date=d.date
+    ui.page=ui.page==='history'||editing?'history':'practice'
+    persist('已保存练习')
+    render(true)
+    catchUp()
+  }
+  if(!slots.length)return finish()
+  lessonPrompt(matchDialog(d.date,slots,copy.settings.weeklyLesson),({action,id})=>{
+    if(action==='cancel-match')return dialog.close()
+    const choice=slots[id]
+    if(choice?.kind==='record'&&!confirm('确认用本次记录替换 '+choice.date+' 的课表记录？旧场次及其中的笔记和分项将被删除。'))return
+    const shift=dialog.querySelector('[name=shift]')?.checked
+    dialog.close()
+    finish(choice,shift)
+  })
 }
 function render(top=false,animate=false) {
   fitNames.disconnect()
@@ -105,14 +170,17 @@ function readPlan(form){
   const fields=form.elements
   const start=fields.start.value,end=fields.end.value
   if(!validSlot({start,end}))return null
-  const plan=schedule(Number(fields.weekday.value),start,end)
+  const next=fields.next.value
+  if(!next||next<day()||ended({date:next,end}))return null
+  const plan=schedule(next,start,end,Number(fields.weeks.value))
+  if(!validSchedule(plan))return null
   plan.skip=fields.skip.checked
   return plan
 }
 app.onclick=e=>{
   // A row owns the empty space, icon and name. Explicit controls win so
   // that checking a box or folding a category never switches the timer.
-  const control=e.target.closest('button')||e.target.closest('.track')?.querySelector('.timing')
+  const control=e.target.closest('button')||e.target.closest('.track')?.querySelector('[data-action=switch]')
   if(!control)return
   const {action:a,id}=control.dataset
   const now=Date.now(),d=db.draft
@@ -126,6 +194,7 @@ app.onclick=e=>{
     return
   }
   if(a==='update')return checkUpdate(dialog,()=>!db.draft&&!ui.picked.size&&!ui.added.size)
+  if(a==='pending'){snoozed=false;return promptDue()}
   if(a==='schedule'){
     if(d)return notify('请先完成当前练习，再调整课表')
     catchUp()
@@ -136,7 +205,7 @@ app.onclick=e=>{
     form.oninput=()=>{
       const plan=readPlan(form)
       form.querySelector('#lesson-preview').textContent=plan?
-        (plan.skip?'将跳过 ':'下次 ')+plan.next+' · '+lengthOf(plan)+' 分钟':'请选择同一天的上课和下课时间'
+        (plan.skip?'跳过 ':'')+plan.next+' '+weekdays[plan.weekday]+' · '+lengthOf(plan)+' 分钟\n下一节 '+plusDays(plan.next,7*plan.weeks):'请选择下次上课日期和当日时段'
       form.querySelector('.danger').textContent=''
     }
     form.oninput()
@@ -146,7 +215,7 @@ app.onclick=e=>{
   if(a==='undo-class'){
     if(d)return notify('请先完成当前练习')
     const record=db.sessions.find(s=>s.id===id&&s.lessonSlot)
-    if(!record||!confirm('撤销 '+record.date+' 这场自动课程及其笔记？其他课程和每周设置不变。'))return
+    if(!record||!confirm('撤销 '+record.date+' 这场课程及其笔记？其他课程和课表设置不变。'))return
     db.sessions=db.sessions.filter(x=>x!==record)
     persist('已撤销这次课')
     return render()
@@ -212,20 +281,26 @@ app.onclick=e=>{
       if(x.amount&&!confirm('取消勾选并清除这项的分配时间？'))return
       d.details=d.details.filter(x=>x.id!==id)
     }else select(d,id)
-  }else if(['start','manual','edit'].includes(a)){
+  }else if(['start','manual','edit'].includes(a)||a==='switch'&&!d){
     if(d){ui.page='practice';render(true);return notify('请先结束当前练习')}
     db.draft=a==='edit'?edit(db.sessions.find(s=>s.id===id),now):createDraft(now,a==='manual'?id||day():null,ui.page==='practice'?[...ui.picked]:[])
     db.draft.shown=a==='edit'?db.draft.details.map(x=>x.id):[...ui.added]
     ui.added.clear()
     ui.picked.clear()
-    ui.fold.clear()
-    top=true
+    if(a==='switch'){
+      db.draft.active=id
+      select(db.draft,id)
+    }else{
+      ui.fold.clear()
+      top=true
+    }
   }else if(a==='save'||a==='discard'){
     if(d?.state!=='review')return
     const editing=db.sessions.some(s=>s.id===d.id)
     if(a==='save'){
-      const prior=!d.lessonSlot&&d.details.some(x=>x.id==='lesson')&&db.sessions.find(s=>s.lessonSlot&&s.date===d.date)
-      if(prior&&!confirm('这天已有自动课程。若是同一节课，请取消并去掉重复部分。确定要作为另一节课保存吗？'))return
+      const original=db.sessions.find(s=>s.id===d.id)
+      if(!d.lessonSlot&&d.details.some(x=>x.id==='lesson')&&
+        !(original?.date===d.date&&original.details.some(x=>x.id==='lesson')))return saveManualLesson(d)
       const error=commit(db)
       if(error)return notify(error)
       message='已保存练习'
@@ -240,7 +315,19 @@ app.onclick=e=>{
     top=a==='end'
     if(top)ui.fold.clear()
   }else change=false
-  if(change){persist(message);if(!db.draft)catchUp();render(top)}
+  if(change){
+    const anchor=!d&&a==='switch'?control.getBoundingClientRect().top:null
+    persist(message)
+    if(!db.draft)catchUp()
+    render(top)
+    if(anchor!=null){
+      const row=app.querySelector('.counting')
+      const rect=row.getBoundingClientRect()
+      const min=matchMedia('(max-width:799px)').matches?app.querySelector('.console').offsetHeight+6:10
+      const max=app.querySelector('nav').getBoundingClientRect().top-rect.height-6
+      window.scrollBy(0,rect.top-Math.max(min,Math.min(anchor,max)))
+    }
+  }
 }
 app.onchange=async e=>{
   if(e.target.id!=='import')return
@@ -271,7 +358,7 @@ function defaultClick(e){
   if(action==='disable-class'){
     db.settings.weeklyLesson.enabled=false
     db.settings.weeklyLesson.skip=false
-    return finishDialog('自动记课已关闭，已记录的课不变')
+    return finishDialog('已关闭固定课表，已有课程不变')
   }
   if(action==='resume-item'){
     if(!dialog.open||db.draft?.state!=='paused')return
@@ -327,11 +414,11 @@ dialog.onsubmit=e=>{
   if(form.hasAttribute('data-schedule')){
     const plan=readPlan(form)
     if(!plan){
-      form.querySelector('.danger').textContent='下课时间要晚于上课时间，且在同一天。'
+      form.querySelector('.danger').textContent='下课时间要晚于上课时间，请选尚未结束的同一天时段。'
       return
     }
     db.settings.weeklyLesson=plan
-    return finishDialog('每周课表已保存')
+    return finishDialog('课表已保存')
   }
   if(form.dataset.amountForm){
     const x=select(db.draft,form.dataset.amountForm)
@@ -391,5 +478,8 @@ try {
     }
   }
   setInterval(resume,30000)
-  document.addEventListener('visibilitychange',resume)
+  document.addEventListener('visibilitychange',()=>{
+    if(!document.hidden&&!dialog.open)snoozed=false
+    resume()
+  })
 } catch(e) {app.textContent='无法读取本机数据，请允许浏览器使用本地存储后刷新。';console.error(e)}

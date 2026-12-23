@@ -39,6 +39,24 @@ h1 img{width:34px;height:34px}
 .skip input{width:20px;height:20px;margin:0;padding:0;appearance:auto;accent-color:var(--green)}
 .schedule-form small{display:block}
 .stop-plan{font-size:14px;color:#9f4944;width:100%;margin-top:8px}
+.pending,.class-ticket,.class-options button{background:#eaf5ee;color:var(--green);border-radius:14px;padding:12px 14px;width:100%;font-size:15px}
+.pending{justify-content:flex-start;margin-bottom:12px}
+.pending .ChevronRight{margin-left:auto;width:16px}
+.class-prompt .primary{width:100%}
+.class-prompt p{font-size:14px}
+.class-ticket,.class-options button{display:flex;justify-content:space-between;align-items:center;text-align:left;gap:6px;flex-wrap:wrap;margin-top:10px}
+.class-options small{display:block;margin-top:4px}
+.class-options strong{font-size:14px}
+.class-prompt .hint,.class-prompt .danger{margin:0;padding:10px 0}
+.class-prompt .danger:empty{display:none}
+.class-prompt .skip{margin:6px 0}
+.class-prompt .between button{font-size:14px}
+.class-prompt .secondary{flex:none}
+.class-prompt .controls .primary{width:auto}
+.class-prompt .move-date{padding-top:10px}
+.class-prompt h2:focus{outline:none}
+.moved{display:block;padding:9px 12px 0}
+#lesson-preview{white-space:pre-line}
 .auto-record button{font-size:14px}
 .record .auto-record{margin-top:-7px}
 .library header h1{font-size:19px}
@@ -109,11 +127,13 @@ em{background:#469970;width:8px;height:8px;border-radius:50%;box-shadow:0 0 0 4p
   .current .faded{-webkit-mask-image:none;mask-image:none}
   @keyframes scroll-name{0%,17%{transform:translateX(0)}83%,100%{transform:translateX(var(--travel))}}
 }
-.timing{color:var(--green);flex:none;min-width:44px;font-size:16px;font-weight:600;font-variant-numeric:tabular-nums;gap:9px;margin-left:auto;justify-content:flex-end;align-self:stretch}
+.timing{display:inline-flex;align-items:center;color:#587068;flex:none;font-size:15px;font-weight:500;font-variant-numeric:tabular-nums;gap:8px;margin-left:auto;justify-content:flex-end;align-self:stretch}
 .timing span:empty{display:none}
-.timing .icon{border-radius:50%;background:#eaf5ee;padding:11px 10px 11px 12px;width:38px;height:38px}
-.timing.chosen .icon{background:var(--green);color:white}
-.timing .Square{padding:12px}
+.timing.chosen{font-weight:650;color:var(--green);font-size:16px}
+.timing .Pause{border-radius:50%;background:var(--green);color:white;width:32px;height:32px;padding:9px}
+.list .row.counting{background:#ebf7ef;box-shadow:inset 3px 0 var(--green)}
+.list .group:first-child .entry:first-child .counting{border-radius:16px 16px 0 0}
+.list .group:last-child .entry:last-child .counting{border-radius:0 0 16px 16px}
 .resume-prompt .hint{padding:0}
 .hint,.empty{font-size:14px;padding:14px 0}
 nav,.savebar{position:fixed;bottom:0;left:0;right:0;display:flex;justify-content:center;background:#fffffffa;border-top:1px solid #e5ede6;padding:7px 0 calc(7px + var(--safe));z-index:5}
