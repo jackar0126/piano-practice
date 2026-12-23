@@ -1,4 +1,5 @@
-import {migrate,categories,validDate,day,stats,duration,elapsed} from './model.js'
+import {migrate,categories,studyItems,validDate,day,stats,duration,elapsed} from './model.js'
+import {validSlot,validSchedule} from './lessons.js'
 import {nameOf,btn,esc} from './view.js'
 import {icon as i} from './icons.js'
 import {emojiChoices} from './library.js'
@@ -38,11 +39,11 @@ function csv(db,kind){
   if(kind==='sessions'){
     append('场次编号','本地练习日期','开始时间 UTC','结束时间 UTC','有效秒数','来源','总时长已更正','今天练了什么','下次先练')
     for(const s of db.sessions)append(s.id,s.date,s.start==null?'':new Date(s.start).toISOString(),
-      s.end==null?'':new Date(s.end).toISOString(),s.total,s.source==='manual'?'补录':'计时',s.corrected?'是':'否',s.note,s.task)
+      s.end==null?'':new Date(s.end).toISOString(),s.total,s.lessonSlot?'自动记课':s.source==='manual'?'补录':'计时',s.corrected?'是':'否',s.note,s.task)
   }else{
     append('场次编号','分类编号','分类名称','项目编号','曲目编号','名称','已练过','分配秒数','分配来源')
     for(const s of db.sessions)for(const x of s.details){
-      const item=db.items.find(r=>r.id===x.id)
+      const item=studyItems.find(r=>r.id===x.id)||db.items.find(r=>r.id===x.id)
       const category=item?.category||x.id
       append(s.id,category,nameOf(db,category),item?.id,item?.category==='piece'?x.id:'',nameOf(db,x.id),'是',x.seconds,
         {timer:'计时',estimate:'估算',unknown:'未填'}[x.source])
@@ -65,16 +66,19 @@ function unique(rows){
 export function validate(db){
   check(db?.version===1,'备份版本不兼容')
   check(db.draft===null && db.settings && typeof db.settings==='object'&&!Array.isArray(db.settings))
-  const cats=unique(db.categories)
+  if(db.settings.weeklyLesson!==undefined)check(validSchedule(db.settings.weeklyLesson),'自动记课设置无效')
+  check(Array.isArray(db.categories))
   migrate(db)
+  const cats=unique(db.categories)
   check(cats.size===categories.length&&categories.every(c=>db.categories.some(x=>x.id===c.id&&x.name===c.name)))
   const ids=unique(db.items)
   for(const x of db.items)check(uuid(x.id)&&cats.has(x.category)&&typeof x.name==='string'&&x.name.trim()&&typeof x.archived==='boolean')
   for(const x of db.items)if(x.aliases!==undefined)check(Array.isArray(x.aliases)&&x.aliases.every(v=>typeof v==='string'&&v.trim()))
   for(const x of db.items)if(x.emoji!==undefined)check(x.category==='piece'&&(x.emoji===''||emojiChoices.includes(x.emoji)),'曲目标记无效')
-  const known=id=>ids.has(id)||cats.has(id)
+  const known=id=>ids.has(id)||cats.has(id)||studyItems.some(x=>x.id===id)
   unique(db.sessions)
   for(const s of db.sessions){
+    if(s.lessonSlot!==undefined)check(s.source==='manual'&&validSlot(s.lessonSlot),'自动课程时段无效')
     check(uuid(s.id)&&timestamp(s.created)&&typeof s.date==='string'&&validDate(s.date)&&positive(s.total))
     check(typeof s.note==='string'&&typeof s.task==='string'&&typeof s.corrected==='boolean'&&Array.isArray(s.segments))
     if(s.source==='timer'){

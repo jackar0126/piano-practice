@@ -1,5 +1,6 @@
 // Lucide, see LICENSE.txt
 const paths={
+  "School": "<path d='m2 9 10-5 10 5-10 5zM6 11v6q6 5 12 0v-6M22 9v7'/>",
   "Flame": "<path d='M13 2c.8 5.2 7 7.4 7 12a8 8 0 0 1-16 0c0-2 .7-3.9 2-5.3.3 2 1.4 3.1 2.2 3.5C8 7.8 10 4.3 13 2Z'/><path d='M9 19c-.5-2 .7-3.6 3.4-6.2.5 2.4 3.4 3.6 2.6 6.2'/>",
   "Piano": "<path d=\"M18.5 8c-1.4 0-2.6-.8-3.2-2A6.87 6.87 0 0 0 2 9v11a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-8.5C22 9.6 20.4 8 18.5 8\"/><path d=\"M2 14h20\"/><path d=\"M6 14v4\"/><path d=\"M10 14v4\"/><path d=\"M14 14v4\"/><path d=\"M18 14v4\"/>",
   "CalendarDays": "<path d=\"M8 2v4\"/><path d=\"M16 2v4\"/><rect width=\"18\" height=\"18\" x=\"3\" y=\"4\" rx=\"2\"/><path d=\"M3 10h18\"/><path d=\"M8 14h.01\"/><path d=\"M12 14h.01\"/><path d=\"M16 14h.01\"/><path d=\"M8 18h.01\"/><path d=\"M12 18h.01\"/><path d=\"M16 18h.01\"/>",

@@ -1,10 +1,11 @@
 import {shortlist,songEmoji,emojiChoices} from './library.js'
-import {day,pad,clock,duration,seconds,elapsed,newest,stats} from './model.js'
+import {day,pad,clock,duration,seconds,elapsed,newest,stats,studyItems} from './model.js'
+import {planLabel,weekdays} from './lessons.js'
 import {icon as i} from './icons.js'
 export const esc=v=>String(v).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
 export const btn=(a,label,cls='',id='',more='')=>`<button type="button" class="${cls}" data-action="${a}" data-id="${esc(id)}" ${more}>${label}</button>`
-const pict={basic:'Piano',read:'BookOpen',piece:'Music',free:'Feather'}
-export const nameOf=(db,id)=>[...db.categories,...db.items].find(x=>x.id===id)?.name||'未命名'
+const pict={basic:'Piano',read:'BookOpen',piece:'Music',free:'Feather',study:'School'}
+export const nameOf=(db,id)=>[...db.categories,...studyItems,...db.items].find(x=>x.id===id)?.name||'未命名'
 const name=(db,id)=>esc(nameOf(db,id))
 export function badge(item){
   const symbol=songEmoji(item)
@@ -66,7 +67,8 @@ function list(db,ui) {
   <section class="card list">${db.categories.map(cat=>{
     const piece=cat.id==='piece'
     const items=piece?songs:db.items.filter(x=>x.category===cat.id&&(!x.archived||d?.details.some(r=>r.id===x.id)))
-    return `<div class="group">${row(cat,false,!!items.length)}${!ui.fold.has(cat.id)?items.map(x=>row(x,true)).join(''):''}</div>`
+    if(cat.id==='study')items.unshift(...studyItems)
+    return `<div class="group ${cat.id==='study'?'learning':''}">${row(cat,false,!!items.length)}${!ui.fold.has(cat.id)?items.map(x=>row(x,true)).join(''):''}</div>`
   }).join('')}</section>`
 }
 function timeFields(field,value,id=''){
@@ -91,7 +93,7 @@ export function amountDialog(db,id){
 }
 function practice(db,ui){
   const d=db.draft, paused=d?.state==='paused'
-  const last=[...db.sessions].sort(newest)[0]
+  const last=db.sessions.filter(s=>!s.lessonSlot||s.task.trim()).sort(newest)[0]
   return `<div class="layout ${d?'live':''}"><div class="console">
     ${!d && last?.task?.trim()?`<section class="task">${i('Bookmark')}<div><b>下次先练</b><p>${esc(last.task)}</p></div></section>`:''}
     <section class="hero ${paused?'rest':''}">
@@ -124,7 +126,7 @@ function review(db,ui){
   const d=db.draft, editing=db.sessions.some(x=>x.id===d.id)
   return `<header><h1>${editing?'修改记录':d.source==='manual'?'补录练习':'收琴'}</h1>${btn('discard',editing?'取消修改':'放弃','muted')}</header>
   <div class="layout"><div><section class="card form">
-  <label>练习日期<input type="date" name="date" value="${esc(d.date)}" max="${day()}" ${d.source==='timer'?'disabled':''}></label>
+  <label>练习日期<input type="date" name="date" value="${esc(d.date)}" max="${day()}" ${d.source==='timer'||d.lessonSlot?'disabled':''}></label>
   <div class="between"><b>总时长</b><small id="balance">${balance(d)}</small></div>
   ${timeFields('total',d.total)}
   </section>${list(db,ui)}<p class="hint">时长按分:秒显示，点数字可以修改。只勾选也算练过。</p></div>
@@ -151,11 +153,36 @@ const staff=`<svg class="staff" aria-hidden="true" viewBox="0 0 160 84" fill="no
   </g>
   <path fill="#d7a953" d="M47 17Q47.8 23 54 24Q47.8 25 47 31Q46 25 40 24Q46 23 47 17M111 59Q112 63 116 64Q112 65 111 69Q110 65 106 64Q110 63 111 59"/>
 </svg>`
+function totalDisplay(seconds){
+  const hours=Math.floor(seconds/3600),mins=Math.floor(seconds%3600/60)
+  return hours?`<b>${hours}</b> 小时 <b>${mins}</b> 分`:seconds&&mins===0?'不足 <b>1</b> 分钟':`<b>${mins}</b> 分钟`
+}
+export function animateToday(){
+  const el=document.querySelector('#lifetime')
+  if(!el||matchMedia('(prefers-reduced-motion: reduce)').matches)return
+  const total=Number(el.dataset.total),today=Number(el.dataset.today)
+  if(today<=0)return
+  const start=performance.now(),base=total-today
+  const summary=el.closest('.summary')
+  summary.classList.add('growing')
+  let previous=''
+  function frame(now){
+    if(!el.isConnected)return
+    const t=Math.min(1,Math.max(0,(now-start-160)/1550))
+    const value=t===1?total:base+Math.floor(today*t*t*(3-2*t))
+    const text=totalDisplay(value)
+    if(text!==previous){el.innerHTML=text;previous=text}
+    if(t<1)requestAnimationFrame(frame)
+    else summary.classList.remove('growing')
+  }
+  frame(start)
+}
 function summary(a){
-  const hours=Math.floor(a.total/3600),mins=Math.floor(a.total%3600/60)
-  const full=hours?`<b>${hours}</b> 小时 <b>${mins}</b> 分`:a.total&&mins===0?'不足 <b>1</b> 分钟':`<b>${mins}</b> 分钟`
+  const today=a.daily.get(day())||0
+  const gain=today?`<span class="gain">今天 ${today<60?'不足 1':'+'+Math.floor(today/60)} 分钟</span>`:''
   return `<section class="summary" aria-label="练琴总览">
-    <div class="effective"><div><small>${i('Clock3')}有效总时长</small><span>${full}</span></div>${staff}</div>
+    <div class="effective"><div><small>${i('Clock3')}有效总时长${gain}</small>
+      <span role="img" aria-label="${duration(a.total).trim()}" id="lifetime" data-total="${a.total}" data-today="${today}">${totalDisplay(a.total)}</span></div>${staff}</div>
     <div class="metrics">
       <div><small>${i('CalendarDays')}累计练琴</small><b>${a.days}</b> 天</div>
       <div><small>${i('Flame')}最长连续</small><b>${a.longest}</b> 天</div>
@@ -183,7 +210,8 @@ function history(db,ui) {
   <div class="subhead"><h2>${m} 月 ${n} 日 · ${selected.length} 场</h2>${plus('manual','补录',date)}</div>
   ${selected.length>1?`<small class="day-total">当天合计 ${duration(a.daily.get(date))}</small>`:''}
   ${selected.map(s=>`<section class="card record"><div class="between"><strong>${duration(s.total)}</strong>${btn('edit',i('SquarePen')+'修改','link',s.id)}</div>
-  <small>${s.source==='manual'?'补录':'计时 · '+new Date(s.start).toLocaleTimeString('zh-CN',{hour:'2-digit',minute:'2-digit'})}${s.corrected?' · 已更正':''}</small>
+  ${s.lessonSlot?`<div class="between auto-record"><small>自动记课 · ${s.lessonSlot.start}–${s.lessonSlot.end}</small>${btn('undo-class','撤销这次','muted',s.id)}</div>`:
+    `<small>${s.source==='manual'?'补录':'计时 · '+new Date(s.start).toLocaleTimeString('zh-CN',{hour:'2-digit',minute:'2-digit'})}${s.corrected?' · 已更正':''}</small>`}
   ${s.details.map(x=>`<div class="between detail"><span>${badge(db.items.find(item=>item.id===x.id))}${name(db,x.id)}</span><small>${x.source==='estimate'?'约 ':''}${duration(x.seconds)}</small></div>`).join('')}
   ${s.note?`<p>${esc(s.note)}</p>`:''}${s.task?`<p class="green">下次先练　${esc(s.task)}</p>`:''}</section>`).join('')||'<p class="hint">这天还没有练习记录</p>'}</div>
   <div><h2>曲目累计</h2><section class="card">${songs.map(x=>{
@@ -205,12 +233,33 @@ export function libraryRows(db,query){
       <div class="tools">${x.category==='piece'&&canMerge?btn('merge','合并','link',x.id):''}${btn('rename',x.category==='piece'?'编辑':'改名','link',x.id)}${btn('archive',arch?'恢复':'归档','muted',x.id)}</div></div>`).join('')}</section>`
   }).join('')
 }
+export function scheduleDialog(plan){
+  const p=plan||{weekday:5,start:'',end:''}
+  return `<form class="form schedule-form" data-schedule>
+    <h2 id="schedule-title">每周自动记课</h2>
+    <p class="hint">按手机本地时间，在课后自动记为「老师授课」。没打开网页时，下次打开补记。</p>
+    <label>每周上课日<select name="weekday">${[1,2,3,4,5,6,0].map(d=>`<option value="${d}" ${p.weekday===d?'selected':''}>${weekdays[d]}</option>`).join('')}</select></label>
+    <div class="lesson-times">
+      <label>上课时间<input type="time" required name="start" value="${p.start}"></label>
+      <label>下课时间<input type="time" required name="end" value="${p.end}"></label>
+    </div>
+    <p id="lesson-preview" aria-live="polite"></p>
+    <label class="skip"><input type="checkbox" name="skip" ${p.skip?'checked':''}>跳过下一次课</label>
+    <small>计入有效总时长、天数和场次。当天已记老师授课，或与实际计时重叠时，不再补记。</small>
+    <p class="danger" role="alert"></p>
+    <div class="controls"><button type="button" class="secondary" data-close>取消</button><button class="primary">${p.enabled?'保存设置':'开启自动记课'}</button></div>
+    ${p.enabled?btn('disable-class','关闭自动记课','stop-plan'):''}
+  </form>`
+}
 function mine(db,extra){
   const {release,build}=document.documentElement.dataset
   const pieces=db.items.filter(x=>x.category==='piece').length
   const overview=btn('manage',`<span class="tile piece">${i('ListMusic')}</span>
     <span><b>项目与曲目</b><small>${pieces} 首曲目 · ${db.items.length-pieces} 个自定义项目</small></span>${i('ChevronRight')}`,'card manager')
-  return `<div class="mine"><div>${overview}</div>${extra}</div>
+  const plan=db.settings.weeklyLesson
+  const course=btn('schedule',`<span class="tile study">${i('School')}</span>
+    <span><b>每周自动记课</b><small>${planLabel(plan)}${plan?.enabled&&plan.skip?' · 下次跳过':''}</small></span>${i('ChevronRight')}`,'card manager')
+  return `<div class="mine"><div>${overview}${course}</div>${extra}</div>
   <footer class="version">${btn('update',`<span id="local-version">${navigator.onLine?'':'离线 · '}${release} · ${build.slice(0,6)}</span><span id="check-label">检查更新</span>`,'version-link')}</footer>`
 }
 export function view(db,ui,extra=''){

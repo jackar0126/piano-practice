@@ -1,6 +1,6 @@
 const prefix='practice:'+self.registration.scope+':'
-const version=prefix+'1290cbae4d2b7bb8'
-const assets=['index.html','style.css','boot.js','app.js','updates.js','model.js','library.js','picker.js','storage.js','icons.js','view.js','transfer.js','brand.svg','meadow.svg','manifest.webmanifest','piano-192.png','piano-512.png','piano-maskable.png']
+const version=prefix+'1ad1b5edcb5548b8'
+const assets=['index.html','style.css','boot.js','app.js','updates.js','model.js','lessons.js','library.js','picker.js','storage.js','icons.js','view.js','transfer.js','brand.svg','meadow.svg','manifest.webmanifest','piano-192.png','piano-512.png','piano-maskable.png']
 const build=version.slice(prefix.length)
 self.addEventListener('message',event=>{
   if(event.data==='build')event.ports[0]?.postMessage(version.slice(prefix.length))

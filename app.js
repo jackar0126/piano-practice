@@ -1,8 +1,9 @@
-import {day,clock,seconds,createDraft,transition,elapsed,commit,select,edit} from './model.js'
+import {day,clock,seconds,createDraft,transition,elapsed,commit,select,edit,studyItems} from './model.js'
+import {collectLessons,validSlot,schedule,lengthOf} from './lessons.js'
 import {open,save,read} from './storage.js'
 import {picker,suggestions} from './picker.js'
 import {addToList,rememberNames} from './library.js'
-import {view,libraryRows,itemDialog,balance,amountDialog,resumeDialog,saveEmoji} from './view.js'
+import {view,libraryRows,itemDialog,balance,amountDialog,resumeDialog,saveEmoji,scheduleDialog,animateToday} from './view.js'
 import {panel,download,preview,validate} from './transfer.js'
 import {startUpdates,updateLabels,checkUpdate} from './updates.js'
 let candidate=null
@@ -36,12 +37,20 @@ const fitNames=new ResizeObserver(entries=>{
     target.style.setProperty('--speed',Math.max(4,overflow/35)+'s')
   }
 })
-function render(top=false) {
+function catchUp(){
+  if(dialog.open||document.hidden)return false
+  const result=collectLessons(db)
+  if(!result)return false
+  persist(result.overlap?'课程与计时重叠，已跳过重叠的课':result.added?'已自动记录 '+result.added+' 次课':'')
+  return true
+}
+function render(top=false,animate=false) {
   fitNames.disconnect()
   app.innerHTML=view(db,ui,panel())
   for(const node of app.querySelectorAll('.clip'))fitNames.observe(node)
   updateLabels()
   tick()
+  if(animate)animateToday()
   if(top)window.scrollTo(0,0)
 }
 function tick(){
@@ -79,11 +88,27 @@ app.oninput=e=>{
   if(db.draft?.state!=='review'||!name)return
   if(name==='total'||name==='totalSec'){
     db.draft.total=timeValue(app,'total')
+    const d=db.draft
+    if(d.lessonSlot&&d.details.length===1&&d.details[0].id==='lesson'){
+      const x=d.details[0],amount=seconds(d.total)
+      x.amount=d.total
+      x.source=amount?'estimate':'unknown'
+      const label=document.querySelector('.amount[data-id=lesson] span')
+      if(label)label.textContent=amount?'约 '+Math.floor(amount/60)+':'+clock(amount).slice(-2):'待修正'
+    }
     document.querySelector('#balance').innerHTML=balance(db.draft)
   }else db.draft[name]=value
   persist()
 }
 const toggle=(set,id)=>set.has(id)?set.delete(id):set.add(id)
+function readPlan(form){
+  const fields=form.elements
+  const start=fields.start.value,end=fields.end.value
+  if(!validSlot({start,end}))return null
+  const plan=schedule(Number(fields.weekday.value),start,end)
+  plan.skip=fields.skip.checked
+  return plan
+}
 app.onclick=e=>{
   // A row owns the empty space, icon and name. Explicit controls win so
   // that checking a box or folding a category never switches the timer.
@@ -101,16 +126,42 @@ app.onclick=e=>{
     return
   }
   if(a==='update')return checkUpdate(dialog,()=>!db.draft&&!ui.picked.size&&!ui.added.size)
+  if(a==='schedule'){
+    if(d)return notify('请先完成当前练习，再调整课表')
+    catchUp()
+    dialog.innerHTML=scheduleDialog(db.settings.weeklyLesson)
+    dialog.setAttribute('aria-labelledby','schedule-title')
+    dialog.onclick=defaultClick
+    const form=dialog.querySelector('form')
+    form.oninput=()=>{
+      const plan=readPlan(form)
+      form.querySelector('#lesson-preview').textContent=plan?
+        (plan.skip?'将跳过 ':'下次 ')+plan.next+' · '+lengthOf(plan)+' 分钟':'请选择同一天的上课和下课时间'
+      form.querySelector('.danger').textContent=''
+    }
+    form.oninput()
+    dialog.showModal()
+    return
+  }
+  if(a==='undo-class'){
+    if(d)return notify('请先完成当前练习')
+    const record=db.sessions.find(s=>s.id===id&&s.lessonSlot)
+    if(!record||!confirm('撤销 '+record.date+' 这场自动课程及其笔记？其他课程和每周设置不变。'))return
+    db.sessions=db.sessions.filter(x=>x!==record)
+    persist('已撤销这次课')
+    return render()
+  }
   if(a==='manage'){
     ui.manage=true
     ui.query=''
     return render(true)
   }
   if(a==='nav'){
+    catchUp()
     ui.manage=false
     ui.page=id
     if(id==='history')ui.date=day()
-    return render(true)
+    return render(true,id==='history')
   }
   if(a==='expand'){toggle(ui.fold,id);return render()}
   if(a==='switch'&&d?.state==='paused'){
@@ -173,6 +224,8 @@ app.onclick=e=>{
     if(d?.state!=='review')return
     const editing=db.sessions.some(s=>s.id===d.id)
     if(a==='save'){
+      const prior=!d.lessonSlot&&d.details.some(x=>x.id==='lesson')&&db.sessions.find(s=>s.lessonSlot&&s.date===d.date)
+      if(prior&&!confirm('这天已有自动课程。若是同一节课，请取消并去掉重复部分。确定要作为另一节课保存吗？'))return
       const error=commit(db)
       if(error)return notify(error)
       message='已保存练习'
@@ -187,7 +240,7 @@ app.onclick=e=>{
     top=a==='end'
     if(top)ui.fold.clear()
   }else change=false
-  if(change){persist(message);render(top)}
+  if(change){persist(message);if(!db.draft)catchUp();render(top)}
 }
 app.onchange=async e=>{
   if(e.target.id!=='import')return
@@ -215,6 +268,11 @@ function defaultClick(e){
   const control=e.target.closest('button')
   const action=control?.dataset.action
   const id=control?.dataset.id
+  if(action==='disable-class'){
+    db.settings.weeklyLesson.enabled=false
+    db.settings.weeklyLesson.skip=false
+    return finishDialog('自动记课已关闭，已记录的课不变')
+  }
   if(action==='resume-item'){
     if(!dialog.open||db.draft?.state!=='paused')return
     if(!transition(db.draft,'resume',Date.now(),id)){
@@ -266,6 +324,15 @@ dialog.onclose=()=>{candidate=null;dialog.removeAttribute('aria-labelledby')}
 dialog.onsubmit=e=>{
   e.preventDefault()
   const form=e.target,id=form.dataset.id
+  if(form.hasAttribute('data-schedule')){
+    const plan=readPlan(form)
+    if(!plan){
+      form.querySelector('.danger').textContent='下课时间要晚于上课时间，且在同一天。'
+      return
+    }
+    db.settings.weeklyLesson=plan
+    return finishDialog('每周课表已保存')
+  }
   if(form.dataset.amountForm){
     const x=select(db.draft,form.dataset.amountForm)
     const value=timeValue(form,'amount')
@@ -281,7 +348,7 @@ dialog.onsubmit=e=>{
   }
   if(!suggestions(form,db))return
   const category=form.elements.category.value,name=form.elements.title.value.trim()
-  if(!name||db.items.some(x=>x.id!==id&&x.category===category&&x.name===name)){
+  if(!name||[...studyItems,...db.items].some(x=>x.id!==id&&x.category===category&&x.name===name)){
     form.querySelector('.danger').textContent=name?'同类已有此名称，请检查在练和归档列表':'名称不能为空'
     return
   }
@@ -313,8 +380,16 @@ try {
     }
   }catch{}
   app.removeAttribute('aria-busy')
+  catchUp()
   render()
   startUpdates()
   setInterval(tick,250)
-  document.addEventListener('visibilitychange',()=>{if(!document.hidden)tick()})
+  const resume=()=>{
+    if(!document.hidden){
+      if(catchUp())render()
+      tick()
+    }
+  }
+  setInterval(resume,30000)
+  document.addEventListener('visibilitychange',resume)
 } catch(e) {app.textContent='无法读取本机数据，请允许浏览器使用本地存储后刷新。';console.error(e)}

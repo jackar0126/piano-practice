@@ -86,7 +86,7 @@ export function matches(db,query,exclude=''){
 // One song ID per work, even after renaming or merging. Keep the most recent order.
 export function recentSongs(db){
   const available=new Set(db.items.filter(x=>x.category==='piece'&&!x.archived).map(x=>x.id))
-  return new Set([...db.sessions].sort(newest).slice(0,3)
+  return new Set(db.sessions.filter(s=>!s.lessonSlot||s.details.some(x=>available.has(x.id))).sort(newest).slice(0,3)
     .flatMap(s=>s.details.map(x=>x.id)).filter(id=>available.has(id)))
 }
 export function shortlist(db,ui){

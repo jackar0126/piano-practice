@@ -1,10 +1,16 @@
 export const categories = [
   {id:'basic', name:'基本功'}, {id:'read', name:'视奏节奏乐理'},
-  {id:'piece', name:'曲目练习'}, {id:'free', name:'自由弹奏'}
+  {id:'piece', name:'曲目练习'}, {id:'free', name:'自由弹奏'},
+  {id:'study',name:'上课与自学'}
+]
+export const studyItems=[
+  {id:'lesson',category:'study',name:'老师授课'},
+  {id:'selfStudy',category:'study',name:'自主学习'}
 ]
 export function migrate(db){
   const read=db.categories.find(c=>c.id==='read')
   if(read?.name==='视奏与音乐基础')read.name=categories[1].name
+  if(!db.categories.some(c=>c.id==='study'))db.categories.push({...categories.at(-1)})
   return db
 }
 export const initial = () => ({version:1, categories:structuredClone(categories), items:[], sessions:[], draft:null, settings:{}})
