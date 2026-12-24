@@ -130,7 +130,11 @@ em{background:#469970;width:8px;height:8px;border-radius:50%;box-shadow:0 0 0 4p
 .timing{display:inline-flex;align-items:center;color:#587068;flex:none;font-size:15px;font-weight:500;font-variant-numeric:tabular-nums;gap:8px;margin-left:auto;justify-content:flex-end;align-self:stretch}
 .timing span:empty{display:none}
 .timing.chosen{font-weight:650;color:var(--green);font-size:16px}
-.timing .Pause{border-radius:50%;background:var(--green);color:white;width:32px;height:32px;padding:9px}
+.timing .icon{width:32px;height:32px;border-radius:50%}
+.timing .Play{color:#50816d;fill:none;padding:6px;stroke-width:2}
+.timing .Pause{background:var(--green);color:white;padding:9px}
+.choose-study{flex:none;min-width:48px;gap:1px}
+.start-prompt p{font-size:18px;font-weight:600;color:var(--green)}
 .list .row.counting{background:#ebf7ef;box-shadow:inset 3px 0 var(--green)}
 .list .group:first-child .entry:first-child .counting{border-radius:16px 16px 0 0}
 .list .group:last-child .entry:last-child .counting{border-radius:0 0 16px 16px}
@@ -255,7 +259,7 @@ nav{padding:0;bottom:0}nav button{flex-direction:row;min-height:46px}
 .list .row.track{margin-inline:calc(-1 * var(--inset));padding-inline:var(--inset)}
 .list .child .row.track{padding-left:calc(11px + var(--inset))}
 .track .timing{padding-left:6px}
-.track .check,.track .fold{align-self:stretch}
+.track .fold,.track .choose-study{align-self:stretch}
 .list .rowtitle{gap:10px}
 .list .child .rowtitle:before{width:6px;height:6px}
 .list .tile{width:32px;height:32px;border-radius:10px}
@@ -308,6 +312,7 @@ nav{padding:0;bottom:0}nav button{flex-direction:row;min-height:46px}
 .songpick small{display:block;font-weight:400;margin-top:3px}
 .songpick b{flex:none;color:var(--green);font-size:14px}
 .songpick .icon{width:19px;color:#8a6bb7}
+.study-picker .songpick .icon{color:#29758a}
 .songpick:disabled{opacity:.74}
 .songpick:disabled b{font-weight:400;color:var(--quiet)}
 .songpick.markedPick b{background:#def2e5;padding:4px 8px;border-radius:9px}
@@ -319,6 +324,10 @@ dialog .primary,dialog .secondary{font-size:16px;min-height:48px}
 dialog:has(.sheet),dialog:has([data-amount-form]){width:100%;max-width:100%;margin:auto auto 0;border-radius:24px 24px 0 0;padding-bottom:calc(8px + var(--safe))}
 }
 @media(max-width:365px){
+.learning .track .timing{padding-left:0;font-size:14px;gap:3px}
+.learning .track .fold{width:32px}
+.learning .choose-study{min-width:40px}
+.learning .choose-study .Plus{display:none}
 .list .rowtitle{font-size:14px;gap:7px}.list .tile{width:27px;height:27px}.amount span{padding-inline:5px;font-size:14px}.amount{min-width:49px}.card.list{--inset:9px}.list .child .rowtitle{font-size:14px}
 .tools{gap:10px}
 }

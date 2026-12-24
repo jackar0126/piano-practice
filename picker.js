@@ -1,5 +1,5 @@
 import {icon} from './icons.js'
-import {matches,key,mergeSongs,shortlist,addToList,recentSongs} from './library.js'
+import {matches,key,mergeSongs,shortlist,addToList,recentSongs,studyOptions,studyList} from './library.js'
 import {duration,stats} from './model.js'
 import {esc,btn,badge,emojiPicker,previewEmoji,saveEmoji} from './view.js'
 import {download,validate} from './transfer.js'
@@ -11,6 +11,39 @@ function choice(hit,action,label,disabled=false,selected=false){
   const {item,reason}=hit
   return btn(action,`${badge(item)||icon('Music')}<span>${esc(item.name)}${item.archived?'（已归档）':''}${reason?'<small>'+esc(reason)+'</small>':''}</span><b>${label}</b>`,
     'songpick'+(selected?' markedPick':''),item.id,disabled?'disabled':'')
+}
+export function studyPicker(dialog,db,ui,finish,create){
+  const included=new Set(studyList(db,ui).map(x=>x.id))
+  const options=studyOptions(db).filter(x=>x.id!=='lesson')
+  dialog.innerHTML=`<div class="sheet study-picker">
+    ${header('选择学习项目')}
+    <label class="searchbox">${searchIcon}<input type="search" maxlength="80" aria-label="搜索学习项目" placeholder="搜索学习项目"></label>
+    ${btn('new-study',icon('Plus')+'新建学习项目','link')}
+    <div class="results"></div></div>`
+  const input=dialog.querySelector('input')
+  function filter(){
+    const q=input.value.trim().toLowerCase()
+    dialog.querySelector('.results').innerHTML=options.filter(x=>x.name.toLowerCase().includes(q)).map(x=>{
+      const exists=included.has(x.id)
+      return btn('use-study',`${icon('BookOpen')}<span>${esc(x.name)}</span><b>${exists?'清单中':x.archived?'恢复并选用':'选用'}</b>`,
+        'songpick',x.id,exists?'disabled':'')
+    }).join('')||'<p class="hint">未找到学习项目，可以新建。</p>'
+  }
+  input.oninput=filter
+  filter()
+  dialog.onclick=e=>{
+    const control=e.target.closest('button')
+    if(!control)return
+    if(control.hasAttribute('data-close'))return dialog.close()
+    const {action,id}=control.dataset
+    if(action==='new-study')return create(input.value.trim())
+    if(action==='use-study'){
+      addToList(db,ui,[id],'study')
+      dialog.close()
+      finish('已加入本次清单')
+    }
+  }
+  dialog.showModal()
 }
 export function picker(dialog,db,ui,finish,mergeFrom=''){
   const byId=id=>db.items.find(x=>x.id===id)
@@ -57,7 +90,7 @@ export function picker(dialog,db,ui,finish,mergeFrom=''){
   function use(ids){
     addToList(db,ui,ids)
     dialog.close()
-    finish('已加入清单，练过再勾选')
+    finish('已加入本次清单')
   }
   function create(){
     dialog.innerHTML=`<form class="sheet" id="newSong">${header('新建曲目')}
@@ -118,7 +151,6 @@ export function picker(dialog,db,ui,finish,mergeFrom=''){
     if(action==='before-backup')download(db,'backup')
     if(action==='confirm-merge'&&prepared){
       const next=validate(prepared.copy)
-      if(ui.picked.delete(mergeFrom))ui.picked.add(id)
       if(ui.added.delete(mergeFrom))ui.added.add(id)
       prepared=null
       Object.assign(db,next)

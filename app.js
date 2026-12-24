@@ -1,15 +1,15 @@
 import {day,clock,seconds,createDraft,transition,elapsed,commit,select,edit,studyItems} from './model.js'
 import {collectLessons,validSlot,schedule,lengthOf,plusDays,weekdays,validSchedule,ended,dueLessons,resolveLesson,nearbyLessons,reconcile,overlaps} from './lessons.js'
 import {open,save,read} from './storage.js'
-import {picker,suggestions} from './picker.js'
+import {picker,studyPicker,suggestions} from './picker.js'
 import {addToList,rememberNames} from './library.js'
-import {view,libraryRows,itemDialog,balance,amountDialog,resumeDialog,saveEmoji,scheduleDialog,animateToday,attendance,matchDialog} from './view.js'
+import {view,libraryRows,itemDialog,balance,amountDialog,startDialog,resumeDialog,saveEmoji,scheduleDialog,animateToday,attendance,matchDialog} from './view.js'
 import {panel,download,preview,validate} from './transfer.js'
 import {startUpdates,updateLabels,checkUpdate} from './updates.js'
 let candidate=null
 const app=document.querySelector('#app')
 const dialog=document.body.appendChild(document.createElement('dialog'))
-const ui={page:'practice',picked:new Set(),added:new Set(),fold:new Set(),date:day()}
+const ui={page:'practice',added:new Set(),fold:new Set(),date:day()}
 let db,timer
 function notify(message) {
   const el=document.querySelector('#toast')
@@ -22,7 +22,6 @@ function persist(message) {
     dialog.close()
     ui.added.clear()
     db=await read()
-    ui.picked.clear()
     ui.fold.clear()
     ui.page='practice'
     render()
@@ -177,6 +176,21 @@ function readPlan(form){
   plan.skip=fields.skip.checked
   return plan
 }
+function showItemForm(id,category,title=''){
+  dialog.innerHTML=itemDialog(db,id,category)
+  dialog.onclick=defaultClick
+  const form=dialog.querySelector('form')
+  if(!id)form.elements.title.value=title
+  form.oninput=()=>suggestions(form,db)
+  form.oninput()
+  if(!dialog.open)dialog.showModal()
+  else form.elements.title.focus()
+}
+function beginDraft(action,id,now){
+  db.draft=action==='edit'?edit(db.sessions.find(s=>s.id===id),now):createDraft(now,action==='manual'?id||day():null)
+  db.draft.shown=action==='edit'?db.draft.details.map(x=>x.id):[...ui.added]
+  ui.added.clear()
+}
 app.onclick=e=>{
   // A row owns the empty space, icon and name. Explicit controls win so
   // that checking a box or folding a category never switches the timer.
@@ -193,7 +207,7 @@ app.onclick=e=>{
     else download(db,a)
     return
   }
-  if(a==='update')return checkUpdate(dialog,()=>!db.draft&&!ui.picked.size&&!ui.added.size)
+  if(a==='update')return checkUpdate(dialog,()=>!db.draft&&!ui.added.size)
   if(a==='pending'){snoozed=false;return promptDue()}
   if(a==='schedule'){
     if(d)return notify('请先完成当前练习，再调整课表')
@@ -233,6 +247,25 @@ app.onclick=e=>{
     return render(true,id==='history')
   }
   if(a==='expand'){toggle(ui.fold,id);return render()}
+  if(a==='switch'&&!d){
+    const anchor=control.closest('.track').getBoundingClientRect().top
+    dialog.innerHTML=startDialog(db,id)
+    dialog.setAttribute('aria-labelledby','start-title')
+    dialog.onclick=event=>{
+      if(!event.target.closest('[data-action=start-item]'))return defaultClick(event)
+      if(!dialog.open||db.draft)return
+      // Start only at confirmation. Time spent deciding never enters the draft.
+      beginDraft('start',id,Date.now())
+      db.draft.active=id
+      select(db.draft,id)
+      finishDialog()
+      const rect=app.querySelector('.counting').getBoundingClientRect()
+      const min=matchMedia('(max-width:799px)').matches?app.querySelector('.console').offsetHeight+6:10
+      const max=app.querySelector('nav').getBoundingClientRect().top-rect.height-6
+      window.scrollBy(0,rect.top-Math.max(min,Math.min(anchor,max)))
+    }
+    return dialog.showModal()
+  }
   if(a==='switch'&&d?.state==='paused'){
     dialog.innerHTML=resumeDialog(db,id)
     dialog.setAttribute('aria-labelledby','resume-title')
@@ -246,6 +279,9 @@ app.onclick=e=>{
     ui.date=day(new Date(y,m-1+Number(id),1))
     return render()
   }
+  if(a==='choose-study'){
+    return studyPicker(dialog,db,ui,message=>{persist(message);render()},title=>showItemForm('','study',title))
+  }
   if(a==='choose'||a==='merge'){
     if(a==='merge'&&d)return notify('请先结束练习并保存，再合并曲目')
     return picker(dialog,db,ui,message=>{persist(message);render()},a==='merge'?id:'')
@@ -257,43 +293,26 @@ app.onclick=e=>{
     return
   }
   if(a==='add'||a==='rename'){
-    dialog.innerHTML=itemDialog(db,id,ui.page==='mine'?'piece':'basic')
-    dialog.onclick=defaultClick
-    const form=dialog.querySelector('form')
-    form.oninput=()=>suggestions(form,db)
-    form.oninput()
-    dialog.showModal()
-    return
+    return showItemForm(id,ui.page==='mine'?'piece':'basic')
   }
   if(a==='archive'){
     const item=db.items.find(x=>x.id===id)
     if(d?.details.some(x=>x.id===id))return notify('请在本场结束后归档这个项目')
     item.archived=!item.archived
-    ui.picked.delete(id)
     ui.added.delete(id)
     ui.fold.delete(item.category)
   }else if(a==='check'){
-    if(!d){toggle(ui.picked,id);return render()}
-    if(d.active===id)return notify('请先停止该项计时')
+    if(d?.state!=='review')return
     if(d.details.some(x=>x.id===id)){
       const x=select(d,id)
-      if(d.state!=='review'&&elapsed(d,now).parts.has(id))return notify('已计时的项目可在收琴时取消')
       if(x.amount&&!confirm('取消勾选并清除这项的分配时间？'))return
       d.details=d.details.filter(x=>x.id!==id)
     }else select(d,id)
-  }else if(['start','manual','edit'].includes(a)||a==='switch'&&!d){
+  }else if(['start','manual','edit'].includes(a)){
     if(d){ui.page='practice';render(true);return notify('请先结束当前练习')}
-    db.draft=a==='edit'?edit(db.sessions.find(s=>s.id===id),now):createDraft(now,a==='manual'?id||day():null,ui.page==='practice'?[...ui.picked]:[])
-    db.draft.shown=a==='edit'?db.draft.details.map(x=>x.id):[...ui.added]
-    ui.added.clear()
-    ui.picked.clear()
-    if(a==='switch'){
-      db.draft.active=id
-      select(db.draft,id)
-    }else{
-      ui.fold.clear()
-      top=true
-    }
+    beginDraft(a,id,now)
+    ui.fold.clear()
+    top=true
   }else if(a==='save'||a==='discard'){
     if(d?.state!=='review')return
     const editing=db.sessions.some(s=>s.id===d.id)
@@ -316,17 +335,9 @@ app.onclick=e=>{
     if(top)ui.fold.clear()
   }else change=false
   if(change){
-    const anchor=!d&&a==='switch'?control.getBoundingClientRect().top:null
     persist(message)
     if(!db.draft)catchUp()
     render(top)
-    if(anchor!=null){
-      const row=app.querySelector('.counting')
-      const rect=row.getBoundingClientRect()
-      const min=matchMedia('(max-width:799px)').matches?app.querySelector('.console').offsetHeight+6:10
-      const max=app.querySelector('nav').getBoundingClientRect().top-rect.height-6
-      window.scrollBy(0,rect.top-Math.max(min,Math.min(anchor,max)))
-    }
   }
 }
 app.onchange=async e=>{
@@ -400,7 +411,6 @@ function defaultClick(e){
     db=candidate
     ui.added.clear()
     candidate=null
-    ui.picked.clear()
     ui.fold.clear()
     dialog.close()
     persist('恢复成功')
@@ -448,7 +458,7 @@ dialog.onsubmit=e=>{
     const item={id:crypto.randomUUID(),name,category,archived:false}
     saveEmoji(form,item)
     db.items.push(item)
-    if(category==='piece')addToList(db,ui,[item.id])
+    if(category==='piece'||category==='study')addToList(db,ui,[item.id],category)
   }
   ui.query=''
   ui.fold.delete(category)

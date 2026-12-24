@@ -1,4 +1,4 @@
-import {newest,elapsed} from './model.js'
+import {newest,elapsed,studyItems} from './model.js'
 
 // Unset follows the title. An explicit empty string turns the icon off.
 const signs=[
@@ -94,19 +94,45 @@ export function shortlist(db,ui){
   const pieces=new Map(db.items.filter(x=>x.category==='piece').map(x=>[x.id,x]))
   const editing=d&&db.sessions.some(s=>s.id===d.id)
   const recent=editing?[]:recentSongs(db)
-  const checked=d?d.details.map(x=>x.id):[...ui.picked]
+  const checked=d?d.details.map(x=>x.id):[]
   const ids=new Set([...recent,...(d?.shown||ui.added),...checked])
   return [...ids].map(id=>pieces.get(id)).filter(item=>item&&(!item.archived||checked.includes(item.id)))
 }
-export function addToList(db,ui,ids){
+export function studyOptions(db){
+  return [...studyItems,...db.items.filter(x=>x.category==='study')]
+}
+export function studyList(db,ui){
+  const options=new Map(studyOptions(db).map(x=>[x.id,x]))
+  const d=db.draft, ids=new Set(['lesson'])
+  // A lesson or a repeated project never consumes another recent slot.
+  if(!d||!db.sessions.some(s=>s.id===d.id)){
+    for(const s of [...db.sessions].sort(newest)){
+      const used=new Set(s.details.map(x=>x.id).filter(id=>options.has(id)&&!options.get(id).archived))
+      if(!used.size)continue
+      // A project can be resumed several times. Respect the last timed use
+      // and ignore any segments removed from the final review.
+      for(let n=s.segments.length-1;n>=0&&ids.size<4;n--){
+        const seg=s.segments[n]
+        if(!seg.paused&&used.has(seg.item))ids.add(seg.item)
+      }
+      for(const id of [...used].reverse())if(ids.size<4)ids.add(id)
+      if(ids.size===4)break
+    }
+  }
+  for(const id of d?.shown||ui.added)if(options.has(id)&&!options.get(id).archived)ids.add(id)
+  for(const {id} of d?.details||[])if(options.has(id))ids.add(id)
+  return [...ids].map(id=>options.get(id))
+}
+export function addToList(db,ui,ids,category='piece'){
   const selected=new Set(db.draft?.shown||ui.added)
   for(const id of ids){
-    const x=db.items.find(item=>item.id===id&&item.category==='piece')
+    if(category==='study'&&id==='selfStudy'){selected.add(id);continue}
+    const x=db.items.find(item=>item.id===id&&item.category===category)
     if(x){x.archived=false;selected.add(id)}
   }
   if(db.draft)db.draft.shown=[...selected]
   else ui.added=selected
-  ui.fold.delete('piece')
+  ui.fold.delete(category)
 }
 export function rememberNames(item,names){
   item.aliases=[...new Set([...(item.aliases||[]),...names])].filter(n=>n!==item.name)

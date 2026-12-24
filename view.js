@@ -1,4 +1,4 @@
-import {shortlist,songEmoji,emojiChoices} from './library.js'
+import {shortlist,studyList,songEmoji,emojiChoices} from './library.js'
 import {day,pad,clock,duration,seconds,elapsed,newest,stats,studyItems} from './model.js'
 import {planLabel,weekdays,weekday,recurrence,lengthOf,overlaps,dueLessons,ended} from './lessons.js'
 import {icon as i} from './icons.js'
@@ -39,35 +39,35 @@ function list(db,ui) {
     const id=item.id, detail=d?.details.find(x=>x.id===id)
     const mark=child?badge(item):tile(id)
     const style=child?'child'+(mark?' illustrated':''):''
-    const checked=d?!!detail:ui.picked.has(id)
+    const checked=!!detail
     const active=d?.active===id
-    const check=btn('check',checked?i('Check'):'','check '+(checked?'checked':''),id,`aria-label="练过${esc(item.name)}" aria-pressed="${checked}"`)
+    const chooseStudy=id==='study'?btn('choose-study',i('Plus')+'选择','link choose-study','','aria-label="选择学习项目"'):''
     if(!review){
       const paused=d?.state==='paused',running=active&&!paused
       const toggle=expandable?btn('expand',i(ui.fold.has(id)?'ChevronRight':'ChevronDown'),'fold',id,`aria-label="${ui.fold.has(id)?'展开':'收起'}${esc(item.name)}" aria-expanded="${!ui.fold.has(id)}"`):''
       const action=paused?'继续练琴并为':running?'暂停':d?'开始或继续':'开始练琴并为'
       const time=active||t?.parts.has(id)?clock(t.parts.get(id)||0):''
       const title=btn('switch',mark+clipped(item.name),'rowtitle',id,`aria-label="${action}${esc(item.name)}计时"`)
-      const timer=`<span class="timing ${running?'chosen':''}"><span data-time="${id}">${time}</span>${running?i('Pause'):''}</span>`
+      const timer=`<span class="timing ${running?'chosen':''}"><span data-time="${id}">${time}</span>${i(running?'Pause':'Play')}</span>`
       return `<div class="entry ${style} ${checked?'selected':''}">
         <div class="row track ${running?'counting':''}">
-          ${title}${toggle}${timer}${check}
+          ${title}${toggle}${chooseStudy}${timer}
         </div>
       </div>`
     }
+    const check=btn('check',checked?i('Check'):'','check '+(checked?'checked':''),id,`aria-label="练过${esc(item.name)}" aria-pressed="${checked}"`)
     const title=btn(expandable?'expand':'check',`${mark}<span>${esc(item.name)}${item.archived?'（已归档）':''}</span>${expandable?i(ui.fold.has(id)?'ChevronRight':'ChevronDown'):''}`,'rowtitle',id)
     const value=detail&&seconds(detail.amount)
     const label=value?(detail.source==='estimate'?'约 ':'')+Math.floor(value/60)+':'+pad(value%60):detail?.amount?'待修正':'填时长'
     const amount=review&&checked?btn('amount',`<span>${label}</span>`,'amount '+detail.source,id,`aria-label="修改${esc(item.name)}时长"`):''
     return `<div class="entry ${style} ${checked?'selected':''}">
-      <div class="row">${title}${amount}${check}</div>
+      <div class="row">${title}${chooseStudy}${amount}${check}</div>
     </div>`
   }
   return `<div class="subhead"><h2>练习清单</h2><div class="tools">${plus('add','项目')}${plus('choose','选曲')}</div></div>
   <section class="card list">${db.categories.map(cat=>{
     const piece=cat.id==='piece'
-    const items=piece?songs:db.items.filter(x=>x.category===cat.id&&(!x.archived||d?.details.some(r=>r.id===x.id)))
-    if(cat.id==='study')items.unshift(...studyItems)
+    const items=piece?songs:cat.id==='study'?studyList(db,ui):db.items.filter(x=>x.category===cat.id&&(!x.archived||d?.details.some(r=>r.id===x.id)))
     return `<div class="group ${cat.id==='study'?'learning':''}">${row(cat,false,!!items.length)}${!ui.fold.has(cat.id)?items.map(x=>row(x,true)).join(''):''}</div>`
   }).join('')}</section>`
 }
@@ -104,8 +104,15 @@ function practice(db,ui){
     </section>
     <div class="controls">${!d?btn('start',i('Play')+'开始练琴','primary')+btn('manual',i('SquarePen')+'补录','secondary'):
     (paused?btn('resume',i('Play')+'继续','primary'):btn('pause',i('Pause')+'暂停','primary'))+btn('end',i('Square')+'结束','secondary')}</div>
-    </div><div>${list(db,ui)}
-    <p class="hint">${paused?'点项目可选择从哪一项继续练琴。':d?'点项目开始或切换，再点暂停该项。打勾只记练过。':'点项目直接开始计时，打勾只记练过。'}</p></div></div>`
+    </div><div>${list(db,ui)}</div></div>`
+}
+export function startDialog(db,id){
+  return `<div class="form start-prompt">
+    <h2 id="start-title">开始练琴吗？</h2>
+    <p>${name(db,id)}</p>
+    <div class="controls"><button type="button" class="secondary" data-close>取消</button>
+    ${btn('start-item',i('Play')+'开始','primary',id)}</div>
+  </div>`
 }
 export function resumeDialog(db,id){
   const switching=db.draft.active&&db.draft.active!==id
@@ -217,7 +224,7 @@ function history(db,ui) {
   <div><h2>曲目累计</h2><section class="card">${songs.map(x=>{
     const v=a.songs.get(x.id)
     return `<div class="song"><b>${badge(x)}${esc(x.name)}${x.archived?'（已归档）':''}</b><small>练过 ${v.count} 次 · ${v.timed} 次有时长 · ${v.estimated?'约 ':''}${duration(v.timed?v.sum:null)}</small></div>`
-  }).join('')||'<p class="empty">勾选曲目后，这里会显示次数和时长。</p>'}</section></div></div>`
+  }).join('')||'<p class="empty">保存练过的曲目后，这里会显示次数和时长。</p>'}</section></div></div>`
 }
 export function libraryRows(db,query){
   const normalize=s=>s.normalize('NFKC').toLowerCase().replace(/\s/g,'')
