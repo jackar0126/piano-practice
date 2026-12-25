@@ -112,8 +112,14 @@ function saveManualLesson(d,editing){
     finish(choice,shift)
   })
 }
+let practiceDate, savedSeconds
 function render(top=false,animate=false) {
   fitNames.disconnect()
+  // Cache saved time for this render so timer ticks only add the live session.
+  if(ui.page==='practice'&&db.draft?.state!=='review'){
+    practiceDate=day()
+    savedSeconds=db.sessions.reduce((sum,s)=>s.date===practiceDate?sum+s.total:sum,0)
+  }
   app.innerHTML=view(db,ui,panel())
   for(const node of app.querySelectorAll('.clip'))fitNames.observe(node)
   updateLabels()
@@ -122,9 +128,22 @@ function render(top=false,animate=false) {
   if(top)window.scrollTo(0,0)
 }
 function tick(){
+  const displays=app.querySelectorAll('.today-minutes')
+  if(!displays.length)return
+  const now=Date.now()
+  if(day(now)!==practiceDate)return render()
+  const t=db.draft&&elapsed(db.draft,now)
+  // As in history, a practice spanning midnight belongs to its start day.
+  const secondsToday=savedSeconds+(db.draft?.date===practiceDate?t.total:0)
+  const underMinute=secondsToday>0&&secondsToday<60
+  const minutes=underMinute?'不足 1':String(Math.floor(secondsToday/60))
+  for(const display of displays){
+    if(display.textContent===minutes)continue
+    display.textContent=minutes
+    display.classList.toggle('under-minute',underMinute)
+  }
+  if(!t)return
   const el=document.querySelector('#clock')
-  if(!el||!db.draft)return
-  const t=elapsed(db.draft,Date.now())
   el.textContent=clock(t.total)
   const part=document.querySelector('#part')
   if(part)part.textContent=clock(t.parts.get(db.draft.active)||0)

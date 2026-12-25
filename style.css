@@ -78,7 +78,14 @@ small{font-size:13px}
 .status{justify-content:center;gap:8px;font-size:14px;font-weight:600;letter-spacing:1px;color:#34644f}
 em{background:#469970;width:8px;height:8px;border-radius:50%;box-shadow:0 0 0 4px #40966918}
 .rest em{background:#d88931;box-shadow:0 0 0 4px #d8893118}
-#clock{font:600 clamp(48px,15vw,72px)/1.15 "Segoe UI",Arial,sans-serif;font-variant-numeric:tabular-nums;letter-spacing:1px;margin-top:4px}
+#clock,.today-total{font:600 clamp(48px,15vw,72px)/1.15 "Segoe UI",Arial,sans-serif;font-variant-numeric:tabular-nums;letter-spacing:1px;margin-top:4px}
+.today-label{font-size:15px;line-height:21px}
+.today-total small{font:600 18px/1.2 "PingFang SC","Microsoft YaHei",sans-serif;letter-spacing:0;margin-left:7px;color:#34644f}
+.date:has(.today-live){text-align:right}
+.today-live{display:block;white-space:nowrap;line-height:22px;margin-top:2px;color:var(--green)}
+.today-live b{font-size:18px;font-weight:650;font-variant-numeric:tabular-nums}
+.today-live .under-minute{font-size:inherit}
+.today-total .under-minute{font-size:.62em;vertical-align:.12em}
 .controls{gap:12px;margin-top:16px}
 .primary,.secondary{border-radius:18px;font-weight:600;min-height:56px;white-space:nowrap;gap:10px}
 .primary{flex:1;background:var(--green);color:white;font-size:18px;box-shadow:0 5px 12px #205a4322}
@@ -241,7 +248,7 @@ header{height:96px}h1{font-size:27px}h1 img{width:39px;height:39px}
 .layout>*{min-width:0}.layout .subhead:first-child,.layout h2:first-child,.notes{margin-top:0}
 .row{min-height:78px}.child .row{min-height:62px}
 .hero{padding-top:38px}.live .hero img{display:block;margin:0}.live .hero{padding:23px 0 0}.live .console{top:10px;padding-top:0}
-#clock{font-size:clamp(54px,7vw,72px)}
+#clock,.today-total{font-size:clamp(54px,7vw,72px)}
 nav{bottom:24px;width:420px;margin:auto;border-radius:26px;border:1px solid #e5ede6;box-shadow:0 6px 25px #143a2d12}
 nav button{font-size:15px;flex-direction:row;gap:9px}
 }

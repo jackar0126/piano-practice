@@ -97,8 +97,9 @@ function practice(db,ui){
   return `<div class="layout ${d?'live':''}"><div class="console">
     ${!d && last?.task?.trim()?`<section class="task">${i('Bookmark')}<div><b>下次先练</b><p>${esc(last.task)}</p></div></section>`:''}
     <section class="hero ${paused?'rest':''}">
-    <div class="status"><em></em>${d?(paused?'已暂停':'正在练琴'):'准备练琴'}</div>
-    <div id="clock">00:00</div>
+    ${d?`<div class="status"><em></em>${paused?'已暂停':'正在练琴'}</div>
+    <div id="clock">00:00</div>`:`<div class="status today-label">今天已练</div>
+    <div class="today-total"><span class="today-minutes"></span><small>分钟</small></div>`}
     ${d?`<div class="current">${d.active?badge(db.items.find(x=>x.id===d.active))+clipped(nameOf(db,d.active))+' <b id="part"></b>':'仅计总时长'}</div>`:''}
     <img src="./meadow.svg" alt="">
     </section>
@@ -309,7 +310,8 @@ export function view(db,ui,extra=''){
   const now=new Date()
   const due=dueLessons(db)
   const title=ui.page==='practice'?'<img src="./brand.svg" alt="">练琴记录':tabs.find(x=>x[0]===ui.page)[2]
-  return `<header><h1>${title}</h1><div class="date">${now.getMonth()+1}月${now.getDate()}日　周${'日一二三四五六'[now.getDay()]}</div></header>
+  const liveTotal=ui.page==='practice'?'<span class="today-live">今天已练 <b class="today-minutes"></b> 分钟</span>':''
+  return `<header><h1>${title}</h1><div class="date">${now.getMonth()+1}月${now.getDate()}日　周${'日一二三四五六'[now.getDay()]}${liveTotal}</div></header>
     ${!db.draft&&due.length?btn('pending',i('School')+due.length+' 节课待确认'+i('ChevronRight'),'pending'):''}
     ${ui.page==='practice'?practice(db,ui):ui.page==='history'?history(db,ui):mine(db,extra)}
     ${nav}`
