@@ -78,7 +78,16 @@ function catchUp(){
   if(!snoozed&&dueLessons(db).length)setTimeout(promptDue,0)
   return changed
 }
-function saveManualLesson(d){
+function finishReview(d,editing,saved){
+  const completed=saved&&!editing&&d.source==='timer'
+  ui.date=d.date
+  ui.page=completed||editing||ui.page==='history'?'history':'practice'
+  persist(saved?'已保存练习':'')
+  catchUp()
+  // A practice spanning midnight belongs to its start date.
+  render(true,completed&&d.date===day())
+}
+function saveManualLesson(d,editing){
   // Validate and reconcile on a private copy. Commit both decisions together.
   const copy=structuredClone(db)
   const draft=copy.draft
@@ -86,17 +95,12 @@ function saveManualLesson(d){
   collectLessons(copy)
   const slots=nearbyLessons(copy,d.date)
   copy.draft=draft
-  const editing=db.sessions.some(s=>s.id===d.id)
   const error=commit(copy)
   if(error)return notify(error)
   function finish(choice,shift){
     reconcile(copy,d.date,choice,shift)
     db=copy
-    ui.date=d.date
-    ui.page=ui.page==='history'||editing?'history':'practice'
-    persist('已保存练习')
-    render(true)
-    catchUp()
+    finishReview(d,editing,true)
   }
   if(!slots.length)return finish()
   lessonPrompt(matchDialog(d.date,slots,copy.settings.weeklyLesson),({action,id})=>{
@@ -200,7 +204,7 @@ app.onclick=e=>{
   const now=Date.now(),d=db.draft
   if(['pause','resume','switch','end'].includes(a)&&now<d?.since)
     return notify('设备时间早于上次计时，请检查系统时间')
-  let top=false,change=true,message=''
+  let top=false,change=true
   if(['sessions','details','backup','restore'].includes(a)){
     if(d)return notify('请先完成当前练习并保存')
     if(a==='restore')document.querySelector('#import').click()
@@ -319,23 +323,20 @@ app.onclick=e=>{
     if(a==='save'){
       const original=db.sessions.find(s=>s.id===d.id)
       if(!d.lessonSlot&&d.details.some(x=>x.id==='lesson')&&
-        !(original?.date===d.date&&original.details.some(x=>x.id==='lesson')))return saveManualLesson(d)
+        !(original?.date===d.date&&original.details.some(x=>x.id==='lesson')))return saveManualLesson(d,editing)
       const error=commit(db)
       if(error)return notify(error)
-      message='已保存练习'
     }else{
       if(!confirm(editing?'放弃本次修改？原记录会保留。':'放弃本次练习？'))return
       db.draft=null
     }
-    ui.date=d.date
-    ui.page=editing||ui.page==='history'?'history':'practice'
-    top=true
+    return finishReview(d,editing,a==='save')
   }else if(transition(d,a,now,id||null)){
     top=a==='end'
     if(top)ui.fold.clear()
   }else change=false
   if(change){
-    persist(message)
+    persist()
     if(!db.draft)catchUp()
     render(top)
   }
